@@ -683,10 +683,21 @@ ol.pasos { list-style:none; margin-top:8px; display:grid; gap:8px; } ol.pasos li
     return '<div class="card resumen-prio" style="grid-column:1/-1"><h3>Prioridades por tema' + ay('prioridad') + '</h3><p class="n">Las opciones con prioridad Alta de cada tema: su tasa de ' + nombreExito().toLowerCase() + ' está 20% o más arriba del promedio del tema, con 10 casos o más. Entre paréntesis: tasa y casos.</p>' + filas + '</div>';
   }
   function kpi(lab, val, ayk) { return '<div class="kpi"><span>' + lab + ay(ayk) + '</span><b>' + val + '</b></div>'; }
+  // 29-nov-2026 (Mike): en la dimensión Industria, cuántos clientes (oportunidades ganadas) hay en cada una, en cualquier vista.
+  function clientesSector() {
+    var P = D.productos[st.prod] || {}, s = ((((P.d || {})[st.anio] || {}).dim) || {}).sector || {};
+    var e = Object.keys(s).map(function (k) { return [k, (s[k] || [])[0] || 0]; }).filter(function (x) { return x[1] > 0; });
+    var tot = e.reduce(function (t, x) { return t + x[1]; }, 0);
+    var cab = '<div style="margin-top:12px;border-top:1px solid #2A3142;padding-top:10px"><b>Clientes (ganadas) por industria</b>';
+    if (!tot) return cab + '<p class="n">Todavía no hay oportunidades ganadas con industria en este corte.</p></div>';
+    e.sort(function (a, b) { if (a[0] === 'Sin dato') return 1; if (b[0] === 'Sin dato') return -1; return b[1] - a[1]; });
+    return cab + ' <span class="n">· ' + fmt(tot) + ' clientes' + (st.anio !== 'todos' ? ' en ' + esc(st.anio) : '') + '</span><div style="overflow-x:auto"><table><tr><th>Industria</th><th>Clientes</th><th>% de los clientes</th></tr>'
+      + e.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td><b>' + fmt(x[1]) + '</b></td><td>' + Math.round(x[1] * 100 / tot) + '%</td></tr>'; }).join('') + '</table></div></div>';
+  }
   function tarjeta(titulo, dimObj, dimName) {
     var esDona = DONA[dimName] && !(st.vista === 'se' && st.medidaS === 'puntos');
     var ley = esDona ? '' : (st.vista === 'op' && st.medida === 'monto' ? '' : '<div class="ley"><span><i style="background:var(--mint)"></i>' + nombreExito() + ' · % de todas · tasa</span><span style="color:var(--mute)">Pasa el cursor para ver el detalle</span></div>');
-    return '<div class="card"><h3>' + titulo + ay(esDona ? 'dona' : 'barras') + '</h3>' + ley + (esDona ? dona(dimObj) : barras(dimObj, dimName)) + tablaPrio(dimObj) + '</div>';
+    return '<div class="card"><h3>' + titulo + ay(esDona ? 'dona' : 'barras') + '</h3>' + ley + (esDona ? dona(dimObj) : barras(dimObj, dimName)) + tablaPrio(dimObj) + (dimName === 'sector' ? clientesSector() : '') + '</div>';
   }
   function pintar() {
     if (!D) return;

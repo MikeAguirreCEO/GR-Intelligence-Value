@@ -688,6 +688,7 @@ body {
 .days-cell strong { color: var(--text); font-size: 16px; display: block; }
 
 </style>
+<script src="/graficas.js?v=20261129a"></script>
 </head>
 <body>
 <div id="app">
@@ -3225,6 +3226,8 @@ function renderWon() {
     </div>
   `;
 
+  // 29-nov-2026 (Mike): 80/20 de la facturación por cliente, con las mismas ganadas que esta pestaña (graficas.js).
+  html += grParetoFacturacion(renovaciones, consultorias, historico);
   // === BUCKET 1: Renovaciones Anuales ===
   html += `
     <div class="won-bucket">
@@ -3378,6 +3381,26 @@ function renderWon() {
 }
 
 // Legacy fallback para v9 API
+// Facturación anual por cliente para el 80/20: renovaciones anuales (solo el contrato más reciente de cada cliente y producto,
+// para no contar dos veces una renovación) + consultorías mensuales × 12 + proyectos de un solo pago cerrados en los últimos
+// 12 meses. Los nombres se juntan sin mayúsculas, espacios ni signos («IteraProcess» = «Itera Process»).
+function grParetoFacturacion(ren, con, his) {
+  if (!window.GRGraficas) return '';
+  const llave = s => String(s || '').normalize('NFD').replace(new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g'), '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const nombres = {}, porCli = {}, hace12 = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  const base = [].concat(ren || [], con || []); base.forEach(d => { const k = llave(d.cliente || d.name); if (k && !nombres[k]) nombres[k] = String(d.cliente || d.name).trim(); });
+  const cliente = d => { const k = llave(d.cliente || d.name); if (nombres[k]) return k;
+    const dentro = Object.keys(nombres).filter(x => x.length >= 4 && k.indexOf(x) >= 0).sort((a, b) => b.length - a.length)[0];
+    if (dentro) return dentro; nombres[k] = String(d.cliente || d.name || 'Sin nombre').trim(); return k; };
+  const suma = (k, v) => { porCli[k] = (porCli[k] || 0) + (Number(v) || 0); };
+  const ultima = {}; (ren || []).forEach(d => { const k = cliente(d) + '|' + (d.prod || ''); if (!ultima[k] || String(d.closedate || '') > String(ultima[k].closedate || '')) ultima[k] = d; });
+  Object.keys(ultima).forEach(k => suma(k.split('|')[0], ultima[k].amount));
+  (con || []).forEach(d => suma(cliente(d), (Number(d.amount) || 0) * 12));
+  (his || []).forEach(d => { if (String(d.closedate || '') >= hace12) suma(cliente(d), d.amount); });
+  const items = Object.keys(porCli).map(k => ({ nombre: nombres[k] || k, valor: porCli[k] }));
+  return `<div class="won-bucket"><div class="won-bucket-header"><span class="won-bucket-icon">📈</span><span>80/20 de la facturación por cliente</span></div>
+    <div style="padding:14px 16px;">${GRGraficas.pareto(items, { fmt: fmtK, nota: 'Facturación anual: el contrato vigente de cada renovación anual, consultorías mensuales × 12 y proyectos de un solo pago de los últimos 12 meses.' })}</div></div>`;
+}
 function renderWonLegacy() {
   const won = DATA.won || [];
   const total = won.reduce((s, d) => s + (d.amount || 0), 0);
