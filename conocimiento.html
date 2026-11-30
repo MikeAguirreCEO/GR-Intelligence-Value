@@ -98,6 +98,7 @@
   <div id="filtros"></div>
   <main id="main"><p class="vacio">Cargando…</p></main>
 </div>
+<script src="/documentos.js?v=20261129b"></script>
 <script>
 (function(){
   // Sin clave, como el tablero (decision de Mike, 25 oct). Si una liga vieja trae ?k=, se manda igual.
@@ -239,8 +240,11 @@
     ['reuniones', 'Reuniones', 'Cada reunión analizada (D5), agrupada por producto, con su resumen, su transcript y sus propuestas.'],
     ['marca', 'Voz de la marca', 'Las entradas fijas (E1 a E9) y sus choques con lo que dice el mercado.'],
     ['ronda', 'Ronda', 'Lo que está en prueba, qué versión de la base usa cada salida y los resultados (D8 a D10).'],
+    ['documentos', 'Documentos', 'Por producto: versión vigente de cada documento, la que usa el motor, de cuál depende, el objetivo y las métricas de su etapa, y los avisos para decidir.'],
     ['versiones', 'Últimas versiones', 'Lo vigente de cada producto: base, propuesta de valor, ICP, presentación, template, ficha del bot y mensajes de WhatsApp como los ve el cliente.'],
     ['mensajes', 'Mensajes que funcionaron', 'Por producto: qué secuencias y qué señales de Duo abrieron conversación, con sus números, el texto de la secuencia y la síntesis de lo aprendido.']];
+  // 29-nov-2026: la misma pieza que Configuración (documentos.js); decide con el nombre del líder del filtro, como las demás pestañas.
+  function pintarDocumentos(){ $('main').innerHTML = '<div id="gr-docs-con"></div>'; if (window.GRDocumentos) window.GRDocumentos.montar($('gr-docs-con'), { k: K, quien: actor, producto: fProd !== 'todos' ? fProd : '' }); else $('main').innerHTML = '<p class="error">No se pudo cargar la pieza de documentos. Recarga la página.</p>'; }
   function pintar(){
     guardado('gr_con_vista', vista); guardado('gr_con_lider', fLid); guardado('gr_con_prod', fProd);
     var n = { decidir: porDecidir(), marca: grupos().filter(function(g){ return g.abiertos; }).length };
@@ -252,6 +256,7 @@
     if (vista === 'reuniones') return pintarReuniones();
     if (vista === 'marca') return pintarMarca();
     if (vista === 'ronda') return pintarRonda();
+    if (vista === 'documentos') return pintarDocumentos();
     if (vista === 'versiones') return pintarVersiones();
     if (vista === 'mensajes') return pintarMensajes();
     return pintarResumen();

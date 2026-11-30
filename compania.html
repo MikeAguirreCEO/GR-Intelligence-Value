@@ -12,6 +12,7 @@
 <script src="/correo_estilos.js?v=20261014c"></script>
 <script src="/portal_comun.js?v=20261127zk"></script>
 <script src="/motor_funciones.js?v=20261127zk"></script>
+<script src="/documentos.js?v=20261129b"></script>
 </head>
 <body>
 <div class="top"><span class="marca" id="logo"><b>Portal de tu compañía</b></span><span class="quien" id="quien">Entra con tu cuenta de Google</span></div>
@@ -650,6 +651,9 @@
     var deCursos = l.filter(function (p) { return p.tipo === 'cursos'; });
     if (deCursos.length || cursosDe(c).length) html += catalogoCursos(c, deCursos, adm);
     if (c.tenant === 'GR') html += vozMarca(l);
+    // GR (29-nov-2026): documentos por producto con versión vigente, versión del motor, dependencia, métricas de su etapa y los cinco
+    // avisos con decisión. Misma pieza y misma fuente que la pestaña Documentos de Conocimiento (documentos.js, webhook gr-documentos).
+    if (c.tenant === 'GR') html += tarjeta('7.3', 'Documentos por producto', '<div id="gr-docs-cfg"></div>');
     return html;
   }
   // Catalogo de cursos y precios (productos_cursos): codigo, nombre, familia, precio por participante y si se usa.
@@ -749,6 +753,7 @@
   }
   function activarProductos(c) {
     activarCatalogo(c);
+    if ($('gr-docs-cfg') && window.GRDocumentos) window.GRDocumentos.montar($('gr-docs-cfg'), { sesion: ses() });
     if (!$('prod-guardar')) return;
     var l = productosDe(c);
     // Al cambiar tipo, precio, minimo o moneda: se muestran los campos que aplican y se recalcula el texto del monto.
