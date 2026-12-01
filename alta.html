@@ -7,12 +7,12 @@
 <title>Portal de alta | Great Revenue Intelligence</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="/portal_comun.css?v=20261127zk">
+<link rel="stylesheet" href="/portal_comun.css?v=20261130a">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/correo_estilos.js?v=20261014c"></script>
-<script src="/portal_comun.js?v=20261127zk"></script>
-<script src="/motor_funciones.js?v=20261127zk"></script>
-<script src="/motor_pedidos.js?v=20261127zk"></script>
+<script src="/portal_comun.js?v=20261130a"></script>
+<script src="/motor_funciones.js?v=20261130a"></script>
+<script src="/motor_pedidos.js?v=20261130a"></script>
 </head>
 <body>
 <div class="top"><span class="marca" id="logo"><b>Great Revenue Intelligence</b></span><span class="quien" id="quien">Portal de alta</span></div>
@@ -100,7 +100,7 @@
   function maSinEnviar() {
     // El formulario de pedido abierto y no enviado; las respuestas a dudas se guardan solas como borrador (MP.borradores).
     var cajas = document.querySelectorAll('.mp-form:not([hidden]):not([data-enviado]):not([data-enviando])');
-    return Array.prototype.some.call(cajas, function (f) { return Array.prototype.some.call(f.querySelectorAll('input[type=text],textarea,input:checked'), function (x) { return x.type === 'radio' || x.value.trim(); }); });
+    return Array.prototype.some.call(cajas, function (f) { return Array.prototype.some.call(f.querySelectorAll('input[type=text],textarea,input:checked'), function (x) { return x.type === 'radio' ? !x.hasAttribute('data-mp-def') : x.value.trim(); }); /* vAB: la respuesta estandar ya elegida no cuenta como cambio */ });
   }
   // Recargar, cerrar la pestana o ir a otra liga tambien avisa (el navegador muestra su propio mensaje).
   window.addEventListener('beforeunload', function (e) { if ((estado.sel === '__motor' && maSinEnviar()) || (window.MP && MP.hayBorradores())) { e.preventDefault(); e.returnValue = ''; } });
@@ -159,6 +159,39 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-mf-cia]'), function (b) { b.onclick = function () { if (!maSeguro()) return; MA.cia = b.getAttribute('data-mf-cia'); MA.abiertos = {}; pintarMotor(); irAlPanel(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mf-mod]'), function (m) { m.addEventListener('toggle', function () { MA.abiertos[m.getAttribute('data-mf-mod')] = m.open; }); });
     MF.activarVer($('panel'));
+    /* Pedir en bloque (Mike 30-nov): lo que falta o esta apagado, con la configuracion estandar, uno por uno, con resumen antes de enviar. */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mf-lote]'), function (b) {
+      b.onclick = function () {
+        if (!maSeguro()) return;
+        var c = cs.filter(function (x) { return x.tenant === MA.cia; })[0]; if (!c) return;
+        var mid = b.getAttribute('data-mf-lote'), abiertos = {};
+        ped.forEach(function (p) { if (p.tenant === c.tenant && MP.abierto(p)) { var m = /\[funcion=([a-z0-9_]+)\]/.exec(p.instruccion || ''); if (m) abiertos[m[1]] = 1; } });
+        var lista = [], omitidas = [];
+        (c.modulos || []).forEach(function (m) { if (mid !== '*' && m.id !== mid) return; (m.funciones || []).forEach(function (f) {
+          if (abiertos[f.id] || f.fija) return;
+          var que = f.estado === 'falta' ? 'completar' : f.estado === 'apagada' ? 'encender' : ''; if (!que) return;
+          var r = MP.respuestasEstandar(d.preguntas_accion || {}, f, que); if (r.ok) lista.push({ f: f, que: que, r: r.respuestas }); else omitidas.push(f.nombre);
+        }); });
+        if (!lista.length) { MA.avisoBp = omitidas.length ? 'Estas funciones necesitan tus respuestas; pídelas una por una: ' + omitidas.join(', ') + '.' : 'No hay nada que pedir aquí.'; pintarMotor(); return; }
+        if (!window.confirm('Se van a pedir ' + lista.length + (lista.length === 1 ? ' función' : ' funciones') + ' para ' + c.nombre + ' con la configuración estándar:\n\n' + lista.map(function (x) { return '• ' + x.f.nombre; }).join('\n') + (omitidas.length ? '\n\nEstas necesitan tus respuestas y se piden aparte: ' + omitidas.join(', ') + '.' : '') + '\n\nGreat Revenue las revisa antes de construir. ¿Pedirlas?')) return;
+        Array.prototype.forEach.call(document.querySelectorAll('[data-mf-lote],[data-mf-pedir]'), function (x) { x.disabled = true; });
+        var msg = b.parentNode.querySelector('.mf-sub'), ok = 0, malos = [], i = 0;
+        msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite');
+        var siguiente = function () {
+          if (i >= lista.length) {
+            MA.avisoBp = (ok === 1 ? '1 pedido registrado' : ok + ' pedidos registrados') + ' para ' + c.nombre + '.' + (malos.length ? ' No se pudieron pedir: ' + malos.join('; ') + '.' : '') + (omitidas.length ? ' Pídelas una por una: ' + omitidas.join(', ') + '.' : '') + ' Great Revenue los revisa; si tiene dudas, te aparecen en Pedidos.';
+            motorAlta(true); return;
+          }
+          var x = lista[i++]; msg.textContent = 'Pidiendo ' + i + ' de ' + lista.length + ': ' + x.f.nombre + '…';
+          P.api({ accion: 'alta_pedir', sesion: ses(), cliente: c.tenant, funcion: x.f.id, que: x.que, respuestas: x.r, requisitos: {} }).then(function (r) {
+            if (r._codigo === 401) { salir('Tu sesión venció a mitad del pedido en bloque: se registraron ' + ok + ' de ' + lista.length + '. Vuelve a entrar y pide lo que falta.'); return; }
+            if (r.ok) ok++; else malos.push(x.f.nombre + ' (' + (r.error || 'sin respuesta') + ')');
+            siguiente();
+          });
+        };
+        siguiente();
+      };
+    });
     if (document.querySelector('[data-ma-bp-quitar]')) document.querySelector('[data-ma-bp-quitar]').onclick = function () { if (!maSeguro()) return; MP.quitarBorradorPedido(); MA.bpSinAbrir = null; pintarMotor(); };
     if (document.querySelector('[data-ma-bp-abrir]')) document.querySelector('[data-ma-bp-abrir]').onclick = function () {
       if (!maSeguro()) return;

@@ -1,4 +1,6 @@
-// GR Intelligence: pedidos del motor de alta (vAA, 27-nov-2026). Mike: «que me pida los requerimientos o las dudas antes de empezar a
+// GR Intelligence: pedidos del motor de alta (vAB, 30-nov-2026). vAB (Mike 30-nov: «está muy complicado»): cada pregunta trae la
+// respuesta estandar ya elegida («Así queda: ... Cambiar»), lo opcional va plegado y se puede pedir en bloque (MP.respuestasEstandar).
+// Antes: pedidos del motor de alta (vAA, 27-nov-2026). Mike: «que me pida los requerimientos o las dudas antes de empezar a
 // construir, las contestamos dentro del portal y despues empezamos a construir».
 // - MP.formulario: al pedir una funcion, las preguntas del catalogo (las comunes del tipo de pedido y las de la funcion), los datos que
 //   le faltan a la compania y las conexiones que hace en su portal, con lo obligatorio marcado y validado junto a cada campo.
@@ -94,6 +96,8 @@
       + '.mp-ayuda{font-size:14px;color:var(--g,#5f5f5a)}.mp-err{font-size:14px;color:#b42318;font-weight:600}.mp-q.mal input[type=text],.mp-q.mal textarea,.mp-q.mal .mp-ops{outline:2px solid #f04438;outline-offset:2px;border-radius:8px}'
       + '.mp-ops{display:flex;flex-wrap:wrap;gap:8px}.mp-ops label{position:relative;display:inline-flex;align-items:center;gap:6px;border:1px solid #d4d4d0;border-radius:999px;padding:8px 14px;font-size:15px;cursor:pointer;min-height:44px;box-sizing:border-box}'
       + '.mp-ops input{position:absolute;opacity:0;width:1px;height:1px}.mp-ops label.on{background:var(--osc,#111);color:#fff;border-color:var(--osc,#111)}.mp-ops label.on:before{content:"✓"}.mp-ops label:focus-within{outline:2px solid #1d4ed8;outline-offset:2px}'
+      + '.mp-asi{font-size:15px;margin:0;color:var(--ink,#111)}.mp-cambiar{background:none;border:0;color:#1d4ed8;text-decoration:underline;font:inherit;font-size:15px;cursor:pointer;min-height:40px;padding:0 6px}.mp-ops[hidden]{display:none}'
+      + '.mp-mas{border-top:1px solid #ececea;padding-top:6px}.mp-mas>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600;font-size:15px;color:#1d4ed8}.mp-mas-in{display:grid;gap:12px;margin-top:6px}'
       + '.mp-sec{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--g,#5f5f5a);margin:4px 0 0;font-weight:700}'
       + '.mp-gr{font-size:14px;background:#fafaf8;border-radius:8px;padding:10px 12px;margin:0}.mp-gr ul{margin:4px 0 0 18px;padding:0}'
       + '.mp-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mp-pie .mf-btn{min-height:44px;padding:8px 18px;font-size:15px}.mp-msg{font-size:14px}.mp-msg.bad{color:#b42318;font-weight:600}.mp-msg.ok{color:#17723a;font-weight:600}'
@@ -108,13 +112,19 @@
   };
   // Tipo de pedido: Completar pregunta lo de Agregar y Reanudar lo de Encender; el pedido guarda lo que se toco.
   var TIPO = { agregar: 'agregar', completar: 'agregar', quitar: 'quitar', encender: 'encender', reanudar: 'reanudar', apagar: 'apagar' };
+  // vAB: respuestas estandar para pedir en bloque: cada obligatoria de opcion con su defecto. ok=false si alguna obligatoria no lo tiene.
+  MP.respuestasEstandar = function (pa, f, que) {
+    var r = {}, ok = true;
+    MP.preguntas(pa, f, que).forEach(function (q) { if (q.requerida_si) return; if (q.tipo === 'opcion' && q.defecto) r[q.id] = q.defecto; else if (q.obligatoria) ok = false; });
+    return { ok: ok, respuestas: r };
+  };
   MP.preguntas = function (pa, f, que) { var t = TIPO[que] || que; return ((pa || {})[t] || []).concat(t === 'agregar' ? (f.preguntas || []) : []); };
   var INTRO = {
-    agregar: 'Antes de construir, contesta lo que sepas. Si Great Revenue tiene más dudas, te aparecen en Pedidos; se construye cuando todo está contestado.',
+    agregar: 'Ya viene con la configuración estándar: cambia solo lo que quieras y envía. Si Great Revenue tiene dudas, te aparecen en Pedidos.',
     quitar: 'Antes de quitarla, dinos por qué y qué hacemos con lo que ya generó. Great Revenue lo revisa antes de tocar nada.',
     apagar: 'Antes de apagarla, dinos por qué y desde cuándo. Se puede volver a encender después.',
-    encender: 'Antes de encenderla, dinos desde cuándo y si algo cambió. Great Revenue revisa que siga lista.',
-    reanudar: 'Antes de reanudarla, dinos desde cuándo y si algo cambió desde que se pausó. Great Revenue revisa que siga lista.'
+    encender: 'Se enciende de inmediato. Si algo cambió desde que se apagó, dilo abajo (opcional).',
+    reanudar: 'Se reanuda de inmediato. Si algo cambió desde que se pausó, dilo abajo (opcional).'
   };
   // Lo que hace Great Revenue segun el tipo de pedido. Cada paso es propio, compartido (lo da otra compania o el motor comun:
   // prestada) o ajeno (de otra compania o fuera del servicio); los propios pueden usarlos otras companias (comparten).
@@ -189,8 +199,11 @@
     var ayuda = q.ayuda ? '<span class="mp-ayuda" id="' + id + '-a">' + h(q.ayuda) + '</span>' : '';
     var err = '<span class="mp-err" id="' + id + '-e" hidden></span>';
     var req = q.obligatoria ? ' aria-required="true"' : '';
-    if (q.tipo === 'opcion') return '<div class="mp-q" data-mp-q="' + h(q.id) + '" data-mp-ob="' + (q.obligatoria ? 1 : 0) + '" data-mp-tipo="opcion"' + dep + '><span class="mp-lbl" id="' + id + '-l">' + h(q.texto) + ob + '</span><div class="mp-ops" role="radiogroup" aria-labelledby="' + id + '-l" aria-describedby="' + desc + '"' + req + '>'
-      + (q.opciones || []).map(function (o) { return '<label><input type="radio" name="' + id + '" value="' + h(o) + '">' + h(o) + '</label>'; }).join('') + '</div>' + ayuda + err + '</div>';
+    var def = q.tipo === 'opcion' && q.defecto && (q.opciones || []).indexOf(q.defecto) >= 0 ? q.defecto : '';
+    if (q.tipo === 'opcion') return '<div class="mp-q' + (def ? ' mp-def' : '') + '" data-mp-q="' + h(q.id) + '" data-mp-ob="' + (q.obligatoria ? 1 : 0) + '" data-mp-tipo="opcion"' + dep + '><span class="mp-lbl" id="' + id + '-l">' + h(q.texto) + (def ? '' : ob) + '</span>'
+      + (def ? '<div class="mp-asi">Así queda: <b data-mp-asi>' + h(def) + '</b> <button type="button" class="mp-cambiar" data-mp-cambiar aria-controls="' + id + '-o">Cambiar</button></div>' : '')
+      + '<div class="mp-ops" id="' + id + '-o" role="radiogroup" aria-labelledby="' + id + '-l" aria-describedby="' + desc + '"' + req + (def ? ' hidden' : '') + '>'
+      + (q.opciones || []).map(function (o) { var on = o === def; return '<label' + (on ? ' class="on"' : '') + '><input type="radio" name="' + id + '" value="' + h(o) + '"' + (on ? ' checked data-mp-def="1"' : '') + '>' + h(o) + '</label>'; }).join('') + '</div>' + ayuda + err + '</div>';
     var largo = forzarLargo || /nota|más|explica|temas|casos|especiales|depende|razón/i.test(q.id + ' ' + q.texto), max = forzarLargo ? 2000 : 1000;
     var attrs = ' id="' + id + '" maxlength="' + max + '" aria-describedby="' + desc + '"' + req;
     return '<div class="mp-q" data-mp-q="' + h(q.id) + '" data-mp-ob="' + (q.obligatoria ? 1 : 0) + '" data-mp-tipo="texto"' + dep + '><label for="' + id + '">' + h(q.texto) + ob + '</label>'
@@ -217,7 +230,10 @@
   };
   var activarOps = function (raiz) {
     Array.prototype.forEach.call(raiz.querySelectorAll('.mp-ops input'), function (i) {
-      i.onchange = function () { Array.prototype.forEach.call(i.closest('.mp-ops').querySelectorAll('label'), function (l) { l.classList.toggle('on', l.querySelector('input').checked); }); marcar(i.closest('.mp-q'), ''); seguir(raiz); };
+      i.onchange = function () { Array.prototype.forEach.call(i.closest('.mp-ops').querySelectorAll('label'), function (l) { l.classList.toggle('on', l.querySelector('input').checked); }); var asi = i.closest('.mp-q').querySelector('[data-mp-asi]'); if (asi) asi.textContent = i.value; marcar(i.closest('.mp-q'), ''); seguir(raiz); };
+    });
+    Array.prototype.forEach.call(raiz.querySelectorAll('[data-mp-cambiar]'), function (b) {
+      b.onclick = function () { var q = b.closest('.mp-q'), ops = q.querySelector('.mp-ops'); ops.hidden = !ops.hidden; b.textContent = ops.hidden ? 'Cambiar' : 'Listo'; b.setAttribute('aria-expanded', ops.hidden ? 'false' : 'true'); if (!ops.hidden) { var x = ops.querySelector('input:checked') || ops.querySelector('input'); if (x) x.focus(); } };
     });
     Array.prototype.forEach.call(raiz.querySelectorAll('.mp-q input[type=text],.mp-q textarea'), function (i) { i.oninput = function () { if (i.value.trim()) marcar(i.closest('.mp-q'), ''); }; });
     seguir(raiz);
@@ -234,16 +250,20 @@
       .map(function (q) { return (o.que === 'completar' && opera && propias[q.id] && q.obligatoria) ? Object.assign({}, q, { obligatoria: false }) : q; });
     var pedir = t === 'agregar' ? (f.pedir || []) : [], conectar = t === 'agregar' ? (f.conectar || []) : [];
     var pl = MP.plan(f, t, o.cia);
-    var obl = qs.some(function (q) { return q.obligatoria; });
+    var esPrincipal = function (q) { return q.tipo === 'opcion' || q.obligatoria || q.requerida_si; };
+    var principal = qs.filter(esPrincipal), extra = qs.filter(function (q) { return !esPrincipal(q); });
+    var obl = principal.some(function (q) { return q.obligatoria && !(q.tipo === 'opcion' && q.defecto); });
     o.caja.className = 'mp-form'; o.caja.hidden = false; o.caja.setAttribute('role', 'form'); o.caja.setAttribute('aria-label', o.etiqueta + ' ' + f.nombre);
     o.caja.innerHTML = '<h4>' + h(o.etiqueta) + ' «' + h(f.nombre) + '» para ' + h(o.cia) + '</h4>'
       + ((o.relacionados || []).length ? '<p class="mp-intro" style="color:#9a5b00"><b>Ya hay un pedido abierto de esta función para ' + h(o.relacionados.join(' y ')) + '.</b> Great Revenue ' + (o.relacionados.length > 1 ? 'los revisa todos juntos.' : 'revisa los dos juntos.') + '</p>' : '')
       + (o.estadoHoy ? '<p class="mp-intro"><b>Hoy:</b> ' + h(o.estadoHoy) + '. Great Revenue revisa el estado al recibir el pedido.</p>' : '')
       + '<p class="mp-intro">' + h(INTRO[t] || INTRO.agregar) + (obl ? ' Lo marcado con <span class="mp-ob">*</span> es obligatorio.' : '') + '</p>'
-      + (qs.length ? '<p class="mp-sec">Preguntas</p>' + qs.map(function (q) { return campo(q, 'mpq-' + f.id + '-'); }).join('') : '')
-      + (pedir.length ? '<p class="mp-sec">Datos que da la compañía</p>' + pedir.map(function (x) { return campo({ id: x.k, texto: x.texto, tipo: 'texto', obligatoria: false, ayuda: x.comprobado ? 'Todavía no está en su configuración. Escríbelo si ya lo tienes; si no, déjalo vacío y se lo pedimos a la compañía.' : 'Si la compañía ya lo dio, déjalo vacío.' }, 'mpr-' + f.id + '-').replace('data-mp-q=', 'data-mp-r="1" data-mp-q='); }).join('') : '')
+      /* vAB: arriba solo lo que decide algo (opciones con su respuesta estandar, obligatorias y sus preguntas de seguimiento); lo opcional y el detalle, plegados. */
+      + (principal.length ? principal.map(function (q) { return campo(q, 'mpq-' + f.id + '-'); }).join('') : '<p class="mp-asi">Se pide con la configuración estándar. No hace falta contestar nada.</p>')
       + (conectar.length ? '<div class="mp-gr"><b>La compañía lo conecta en su portal</b><ul>' + conectar.map(function (x) { return '<li>' + h(x.texto) + '</li>'; }).join('') + '</ul></div>' : '')
-      + ((pl.pasos.length || pl.avisos.length) ? '<div class="mp-gr"><b>Lo hace Great Revenue</b>' + (pl.pasos.length ? '<ul>' + pl.pasos.map(function (x) { return '<li>' + h(x) + '</li>'; }).join('') + '</ul>' : '') + pl.avisos.map(function (x) { return '<p style="margin:6px 0 0">' + h(x) + '</p>'; }).join('') + '</div>' : '')
+      + ((extra.length || pedir.length) ? '<details class="mp-mas"><summary>Agregar detalles (opcional)</summary><div class="mp-mas-in">' + extra.map(function (q) { return campo(q, 'mpq-' + f.id + '-'); }).join('')
+        + pedir.map(function (x) { return campo({ id: x.k, texto: x.texto, tipo: 'texto', obligatoria: false, ayuda: x.comprobado ? 'Todavía no está en su configuración. Escríbelo si ya lo tienes; si no, déjalo vacío y se lo pedimos a la compañía.' : 'Si la compañía ya lo dio, déjalo vacío.' }, 'mpr-' + f.id + '-').replace('data-mp-q=', 'data-mp-r="1" data-mp-q='); }).join('') + '</div></details>' : '')
+      + ((pl.pasos.length || pl.avisos.length) ? '<details class="mp-mas"><summary>Qué hace Great Revenue</summary><div class="mp-gr">' + (pl.pasos.length ? '<ul>' + pl.pasos.map(function (x) { return '<li>' + h(x) + '</li>'; }).join('') + '</ul>' : '') + pl.avisos.map(function (x) { return '<p style="margin:6px 0 0">' + h(x) + '</p>'; }).join('') + '</div></details>' : '')
       + '<div class="mp-pie"><button class="mf-btn p" data-mp-enviar>Enviar pedido</button><button class="mf-btn" data-mp-cancelar>Cancelar</button><span class="mp-msg" role="status" aria-live="polite"></span></div>';
     // Borrador de un pedido que no se envio porque vencio la sesion: se vuelve a llenar.
     // vY (ronda 24): el borrador puede llegar en o.borrador (boton Abrir) o de la pestana; al usarlo se quita su aviso.
@@ -254,13 +274,13 @@
       Array.prototype.forEach.call(o.caja.querySelectorAll('[data-mp-q]'), function (q) {
         var id = q.getAttribute('data-mp-q'), v = ((q.hasAttribute('data-mp-r') ? bp.requisitos : bp.respuestas) || {})[id];
         if (v == null) return;
-        if (q.getAttribute('data-mp-tipo') === 'opcion') Array.prototype.forEach.call(q.querySelectorAll('input'), function (i) { if (i.value === v) { i.checked = true; i.closest('label').classList.add('on'); } });
+        if (q.getAttribute('data-mp-tipo') === 'opcion') Array.prototype.forEach.call(q.querySelectorAll('input'), function (i) { i.checked = i.value === v; i.closest('label').classList.toggle('on', i.checked); if (i.checked && q.querySelector('[data-mp-asi]')) q.querySelector('[data-mp-asi]').textContent = v; });
         else { var x = q.querySelector('input,textarea'); if (x) x.value = v; }
       });
     }
     activarOps(o.caja);
     var bE = o.caja.querySelector('[data-mp-enviar]'), bC = o.caja.querySelector('[data-mp-cancelar]'), msg = o.caja.querySelector('.mp-msg');
-    var primero = o.caja.querySelector('input,textarea'); if (primero) primero.focus({ preventScroll: true });
+    var primero = o.caja.querySelector('[data-mp-enviar]'); if (primero) primero.focus({ preventScroll: true });
     o.caja.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     bC.onclick = function () { o.caja.hidden = true; o.caja.innerHTML = ''; if (o.alCancelar) o.alCancelar(); };
     bE.onclick = function () {

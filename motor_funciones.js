@@ -1,3 +1,4 @@
+// vJ 30-nov-2026: pedir en bloque (botones data-mf-lote por modulo y por compania).
 // GR Intelligence: motor de alta (vI, 27-nov-2026: pedidos con preguntas antes de construir, ver motor_pedidos.js).
 // vG (rondas 13 a 15): «usa la de» oculto en pasos que no aplican; «Agregar pasos» cuando una funcion tiene pasos de otra
 // compania que se pueden asignar (servicio de prospeccion).
@@ -41,6 +42,7 @@
       + '.mf-volver{background:none;border:0;padding:0;min-height:40px;font:inherit;font-size:14px;cursor:pointer;color:var(--g,#5f5f5a)}.mf-volver:hover{color:var(--osc,#111)}'
       + '.mf-mod{border:1px solid var(--line,#e4e4df);border-radius:12px;background:#fff;overflow:hidden}.mf-mod>summary{cursor:pointer;padding:12px 14px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}.mf-mod>summary::-webkit-details-marker{display:none}'
       + '.mf-mod>summary b{font-size:15px}.mf-mod[open]>summary{border-bottom:1px solid #eee}.mf-mod .mf-in{padding:4px 14px 12px}.mf-para{font-size:14px;color:var(--g,#5f5f5a);margin:8px 0}'
+      + '.mf-lote{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 10px}'
       + '.mf-req{font-size:14px;margin:4px 0 8px;padding:8px 10px;background:#fafaf8;border-radius:8px}.mf-req ul{margin:4px 0 0 18px;padding:0}'
       + '.mf-fn{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:start;padding:10px 0;border-top:1px solid #f0f0f0}.mf-fn:first-of-type{border-top:0}'
       + '.mf-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-top:5px}.mf-dot.mf-ok{background:#22a55a}.mf-dot.mf-off{background:#9ca3af}.mf-dot.mf-sus{background:#a855f7}.mf-dot.mf-falta{background:#f59e0b}.mf-dot.mf-na{background:#d4d4d4}'
@@ -102,6 +104,11 @@
       + (c.nota ? '<p class="mf-vacio" style="margin:0">' + h(c.nota) + '</p>' : '')
       + '<div class="mf-dos"><div class="mf-col"><h4>Lo da la compañía</h4>' + lst(p.cliente, 'Nada pendiente.') + '</div>'
       + '<div class="mf-col"><h4>Lo hace Great Revenue</h4>' + (p.construir.length ? '<p class="mf-sub" style="margin:0 0 4px">Construir</p>' + lst(p.construir, '') : '') + (p.encender.length ? '<p class="mf-sub" style="margin:6px 0 4px">Encender</p>' + lst(p.encender, '') : '') + (!p.construir.length && !p.encender.length ? lst([], 'Nada pendiente.') : '') + '</div></div></div>';
+    /* vJ (Mike 30-nov): pedir en bloque lo que falta o esta apagado, con la configuracion estandar (alta.html lo envia uno por uno). */
+    var pedibles = function (fs) { return fs.filter(function (f) { return !pend[f.id] && !f.fija && (f.estado === 'falta' || f.estado === 'apagada'); }); };
+    var todos = pedibles([].concat.apply([], (c.modulos || []).map(function (m) { return m.funciones || []; })));
+    var lote = function (id, n, txt) { return '<div class="mf-lote"><button class="mf-btn p" style="min-height:40px" data-mf-lote="' + h(id) + '">' + h(txt) + '</button><span class="mf-sub">' + (n === 1 ? 'Se pide' : 'Se piden') + ' con la configuración estándar; después puedes cambiar cualquiera.</span></div>'; };
+    if (op.pedir && todos.length > 1) resumen = resumen.replace(/<\/div>$/, lote('*', todos.length, 'Pedir todo lo que falta (' + todos.length + ')') + '</div>');
     var mods = (c.modulos || []).map(function (m) {
       var fs = m.funciones || [], ap = fs.filter(function (f) { return f.estado !== 'no_aplica'; }), ok = ap.filter(function (f) { return f.estado === 'lista'; });
       var cab = m.estado === 'no_aplica' ? MF.chip('no_aplica') : '<span class="mf-sub">' + ok.length + ' de ' + ap.length + '</span>' + (ok.length === ap.length ? MF.chip('lista') : '');
@@ -122,7 +129,8 @@
           + (op.pedir ? '<div class="mf-conf" data-mf-conf="' + h(f.id) + '" hidden></div>' : '') + '</div>';
       }).join('');
       var abierto = op.abiertos ? !!op.abiertos[m.id] : false;
-      return '<details class="mf-mod" data-mf-mod="' + h(m.id) + '"' + (abierto ? ' open' : '') + '><summary><b>' + h(m.nombre) + '</b><span>' + cab + '</span></summary><div class="mf-in"><p class="mf-para">' + h(m.para_que) + '</p>' + req + filas + '</div></details>';
+      var pm = op.pedir ? pedibles(fs) : [];
+      return '<details class="mf-mod" data-mf-mod="' + h(m.id) + '"' + (abierto ? ' open' : '') + '><summary><b>' + h(m.nombre) + '</b><span>' + cab + '</span></summary><div class="mf-in"><p class="mf-para">' + h(m.para_que) + '</p>' + req + (pm.length > 1 ? lote(m.id, pm.length, 'Pedir las ' + pm.length + ' que faltan') : '') + filas + '</div></details>';
     }).join('');
     return '<div class="mf-wrap">' + resumen + '<div class="mf-box"><h2>Funciones por módulo</h2>' + mods + '</div></div>';
   };
