@@ -7,12 +7,12 @@
 <title>Portal de alta | Great Revenue Intelligence</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="/portal_comun.css?v=20261130b">
+<link rel="stylesheet" href="/portal_comun.css?v=20261130c">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/correo_estilos.js?v=20261014c"></script>
-<script src="/portal_comun.js?v=20261130b"></script>
-<script src="/motor_funciones.js?v=20261130b"></script>
-<script src="/motor_pedidos.js?v=20261130b"></script>
+<script src="/portal_comun.js?v=20261130c"></script>
+<script src="/motor_funciones.js?v=20261130c"></script>
+<script src="/motor_pedidos.js?v=20261130c"></script>
 </head>
 <body>
 <div class="top"><span class="marca" id="logo"><b>Great Revenue Intelligence</b></span><span class="quien" id="quien">Portal de alta</span></div>
@@ -163,7 +163,10 @@
        Ronda 1: las apagadas no entran (pudieron apagarse a proposito); mientras corre, toda la pantalla queda protegida (MA.enLote). */
     Array.prototype.forEach.call(document.querySelectorAll('[data-mf-lote]'), function (b) {
       b.onclick = function () {
-        if (MA.enLote || !maSeguro()) return;
+        if (MA.enLote) return;
+        /* Ronda 2: un pedido individual que va en camino o se acaba de registrar termina primero (evita pedirlo dos veces). */
+        if (document.querySelector('.mp-form[data-enviando],.mp-form[data-enviado]:not([hidden])')) { var mm = b.parentNode.querySelector('.mf-sub'); if (mm) mm.textContent = 'Espera a que termine el pedido que acabas de enviar y vuelve a tocar.'; return; }
+        if (!maSeguro()) return;
         var c = cs.filter(function (x) { return x.tenant === MA.cia; })[0]; if (!c) return;
         var mid = b.getAttribute('data-mf-lote'), abiertos = {};
         ped.forEach(function (p) { if (p.tenant === c.tenant && MP.abierto(p)) { var m = /\[funcion=([a-z0-9_]+)\]\s*$/.exec(p.instruccion || ''); if (m) abiertos[m[1]] = 1; } });
