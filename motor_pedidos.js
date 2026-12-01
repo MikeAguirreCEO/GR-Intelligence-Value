@@ -201,7 +201,7 @@
     var req = q.obligatoria ? ' aria-required="true"' : '';
     var def = q.tipo === 'opcion' && q.defecto && (q.opciones || []).indexOf(q.defecto) >= 0 ? q.defecto : '';
     if (q.tipo === 'opcion') return '<div class="mp-q' + (def ? ' mp-def' : '') + '" data-mp-q="' + h(q.id) + '" data-mp-ob="' + (q.obligatoria ? 1 : 0) + '" data-mp-tipo="opcion"' + dep + '><span class="mp-lbl" id="' + id + '-l">' + h(q.texto) + (def ? '' : ob) + '</span>'
-      + (def ? '<div class="mp-asi">Así queda: <b data-mp-asi>' + h(def) + '</b> <button type="button" class="mp-cambiar" data-mp-cambiar aria-controls="' + id + '-o">Cambiar</button></div>' : '')
+      + (def ? '<div class="mp-asi">Así queda: <b data-mp-asi>' + h(def) + '</b> <button type="button" class="mp-cambiar" data-mp-cambiar aria-controls="' + id + '-o" aria-expanded="false">Cambiar</button></div>' : '')
       + '<div class="mp-ops" id="' + id + '-o" role="radiogroup" aria-labelledby="' + id + '-l" aria-describedby="' + desc + '"' + req + (def ? ' hidden' : '') + '>'
       + (q.opciones || []).map(function (o) { var on = o === def; return '<label' + (on ? ' class="on"' : '') + '><input type="radio" name="' + id + '" value="' + h(o) + '"' + (on ? ' checked data-mp-def="1"' : '') + '>' + h(o) + '</label>'; }).join('') + '</div>' + ayuda + err + '</div>';
     var largo = forzarLargo || /nota|más|explica|temas|casos|especiales|depende|razón/i.test(q.id + ' ' + q.texto), max = forzarLargo ? 2000 : 1000;
@@ -280,7 +280,9 @@
     }
     activarOps(o.caja);
     var bE = o.caja.querySelector('[data-mp-enviar]'), bC = o.caja.querySelector('[data-mp-cancelar]'), msg = o.caja.querySelector('.mp-msg');
-    var primero = o.caja.querySelector('[data-mp-enviar]'); if (primero) primero.focus({ preventScroll: true });
+    /* Ronda 1: el cursor va a la primera obligatoria sin respuesta (p. ej. ¿Por que se quita?); si todo tiene respuesta estandar, a Enviar. */
+    var sinResp = Array.prototype.filter.call(o.caja.querySelectorAll('[data-mp-q][data-mp-ob="1"]:not([hidden])'), function (q) { return !valor(q); })[0];
+    var primero = sinResp ? sinResp.querySelector('input,textarea') : o.caja.querySelector('[data-mp-enviar]'); if (primero) primero.focus({ preventScroll: true });
     o.caja.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     bC.onclick = function () { o.caja.hidden = true; o.caja.innerHTML = ''; if (o.alCancelar) o.alCancelar(); };
     bE.onclick = function () {
