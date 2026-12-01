@@ -107,7 +107,7 @@
     /* vJ (Mike 30-nov): pedir en bloque lo que falta o esta apagado, con la configuracion estandar (alta.html lo envia uno por uno). */
     var pedibles = function (fs) { return fs.filter(function (f) { return !pend[f.id] && !f.fija && f.estado === 'falta'; }); /* ronda 1: las apagadas no van en bloque */ };
     var todos = pedibles([].concat.apply([], (c.modulos || []).map(function (m) { return m.funciones || []; })));
-    var lote = function (id, n, txt) { return '<div class="mf-lote"><button class="mf-btn p" style="min-height:40px" data-mf-lote="' + h(id) + '">' + h(txt) + '</button><span class="mf-sub">' + (n === 1 ? 'Se pide' : 'Se piden') + ' con la configuración estándar; después puedes cambiar cualquiera.</span></div>'; };
+    var lote = function (id, n, txt) { return '<div class="mf-lote"><button class="mf-btn p" style="min-height:40px" data-mf-lote="' + h(id) + '">' + h(txt) + '</button><span class="mf-sub" role="status" aria-live="polite">' + (n === 1 ? 'Se pide' : 'Se piden') + ' con la configuración estándar; después puedes cambiar cualquiera.</span></div>'; };
     if (op.pedir && todos.length > 1) resumen = resumen.replace(/<\/div>$/, lote('*', todos.length, 'Pedir todo lo que falta (' + todos.length + ')') + '</div>');
     var mods = (c.modulos || []).map(function (m) {
       var fs = m.funciones || [], ap = fs.filter(function (f) { return f.estado !== 'no_aplica'; }), ok = ap.filter(function (f) { return f.estado === 'lista'; });
