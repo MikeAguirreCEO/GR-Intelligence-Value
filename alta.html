@@ -11,7 +11,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/correo_estilos.js?v=20261014c"></script>
 <script src="/portal_comun.js?v=20261130d"></script>
-<script src="/motor_funciones.js?v=20261130d"></script>
+<script src="/motor_funciones.js?v=20261208a"></script>
 <script src="/motor_pedidos.js?v=20261130d"></script>
 </head>
 <body>
@@ -134,7 +134,7 @@
     if (bp && bp.cia && !MA.ocultarBp) avisoBp += '<div class="mp-aviso" data-mp-borrador-aviso><span><b>Tienes un pedido sin enviar:</b> ' + h(bp.etiqueta || 'pedido') + ' para ' + h(bp.nombre || nombreDe(bp.cia)) + '. ' + (sinAbrir ? 'Ya no se puede enviar así; copia lo que te sirva y descártalo.' : 'Quedó lleno cuando venció tu sesión.') + escrito + '</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + (sinAbrir ? '' : '<button class="mf-btn p" data-ma-bp-abrir>Abrir</button>') + '<button class="mf-btn" data-ma-bp-quitar>Descartar</button></span></div>';
     var html;
     var barraSup = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
-      + (MA.cia ? '<button class="mf-volver" id="ma-volver">← Todas las compañías</button>' : '<div class="mf-tabs"><button data-ma-vista="tarjetas" class="' + (MA.vista === 'tarjetas' ? 'on' : '') + '">Por compañía</button><button data-ma-vista="tabla" class="' + (MA.vista === 'tabla' ? 'on' : '') + '">Comparar todas</button><button data-ma-vista="pedidos" class="' + (MA.vista === 'pedidos' ? 'on' : '') + '">Pedidos' + (pendientes.length ? ' (' + pendientes.length + ')' : '') + '</button></div>')
+      + (MA.cia ? '<button class="mf-volver" id="ma-volver">← Todas las compañías</button>' : '<div class="mf-tabs"><button data-ma-vista="tarjetas" class="' + (MA.vista === 'tarjetas' ? 'on' : '') + '">Por compañía</button><button data-ma-vista="tabla" class="' + (MA.vista === 'tabla' ? 'on' : '') + '">Comparar todas</button><button data-ma-vista="cambios" class="' + (MA.vista === 'cambios' ? 'on' : '') + '">Cambios</button><button data-ma-vista="pedidos" class="' + (MA.vista === 'pedidos' ? 'on' : '') + '">Pedidos' + (pendientes.length ? ' (' + pendientes.length + ')' : '') + '</button></div>')
       + '<button class="mf-btn" id="ma-actualizar">Actualizar</button></div>' + avisoBp + aviso;
     if (MA.cia) {
       var c = cs.filter(function (x) { return x.tenant === MA.cia; })[0];
@@ -143,6 +143,8 @@
         + MF.detalle(c, { pedir: true, pedidos: ped, abiertos: MA.abiertos });
     } else if (MA.vista === 'tabla') {
       html = barraSup + '<div class="mf-box"><h2>Comparar todas</h2><p class="mf-sub" style="margin:0">Cada punto es el estado de una función en una compañía. Toca el nombre de una compañía para abrirla.</p>' + MF.matriz(cs) + '</div>';
+    } else if (MA.vista === 'cambios') {
+      html = barraSup + MF.cambios(d.cambios, cs, MA.dias || 7);
     } else if (MA.vista === 'pedidos') {
       html = barraSup + '<div class="mf-box"><h2>Pedidos</h2><p class="mf-sub" style="margin:0">Cada pedido pasa por: lo pides con sus respuestas, Great Revenue lo revisa, contestas sus dudas si las hay, se construye y queda hecho.</p>' + MP.lista({ pedidos: ped, nombreDe: nombreDe, cerradosTotal: d.pedidos_cerrados_total }) + '</div>';
     } else {
@@ -159,6 +161,9 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-mf-cia]'), function (b) { b.onclick = function () { if (!maSeguro()) return; MA.cia = b.getAttribute('data-mf-cia'); MA.abiertos = {}; pintarMotor(); irAlPanel(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-mf-mod]'), function (m) { m.addEventListener('toggle', function () { MA.abiertos[m.getAttribute('data-mf-mod')] = m.open; }); });
     MF.activarVer($('panel'));
+    /* Cambios (8-dic-2026): 7 o 30 dias, y llevar una funcion a otra compania abre esa compania con el modulo abierto (ahi se pide). */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ma-dias]'), function (b) { b.onclick = function () { MA.dias = Number(b.getAttribute('data-ma-dias')); pintarMotor(); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ma-llevar]'), function (b) { b.onclick = function () { if (!maSeguro()) return; var x = b.getAttribute('data-ma-llevar').split('|'); MA.cia = x[0]; MA.abiertos = {}; MA.abiertos[x[1]] = true; pintarMotor(); irAlPanel(); }; });
     /* Pedir en bloque (Mike 30-nov): solo lo que falta (completar), con la configuracion estandar, uno por uno, con resumen antes de enviar.
        Ronda 1: las apagadas no entran (pudieron apagarse a proposito); mientras corre, toda la pantalla queda protegida (MA.enLote). */
     Array.prototype.forEach.call(document.querySelectorAll('[data-mf-lote]'), function (b) {

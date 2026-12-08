@@ -50,6 +50,9 @@
       + '.mf-btn{min-height:40px;border:1px solid var(--osc,#111);background:#fff;color:var(--osc,#111);border-radius:8px;padding:6px 12px;font:600 14px var(--body,Arial);cursor:pointer;white-space:nowrap}.mf-btn.p{background:var(--osc,#111);color:#fff}.mf-btn:disabled{opacity:.5;cursor:default}'
       + '.mf-acc{display:flex;flex-direction:column;align-items:flex-end}@media(max-width:560px){.mf-fn{grid-template-columns:auto 1fr}.mf-acc{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:center}.mf-acc .mf-btn{margin:4px 6px 0 0!important}}'
       + '.mf-link{background:none;border:0;padding:0;min-height:40px;color:#1d4ed8;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline}'
+      + '.mf-como{font-size:13px;color:#4a5263;margin:2px 0 0 4px}.mf-proc{list-style:none;margin:4px 0 2px 4px;padding:0;font-size:13px;display:grid;gap:4px}.mf-proc li{border-left:3px solid #e3e6ea;padding-left:8px}'
+      + '.mf-h3{font-size:15px;margin:14px 0 4px}.mf-cl{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mf-cb{border:1px solid #e3e6ea;border-radius:8px;padding:8px 10px;font-size:14px}.mf-cb .t{font-weight:600}.mf-cb .d{margin-top:3px}.mf-cb .mf-btn{margin:4px 4px 0 0}.mf-mal{color:#b42318}'
+      + '.mf-fxb{text-align:left;font-weight:600}.mf-fxd td{background:#fafaf8;font-size:13px}.mf-fxp{margin:6px 0}.mf-fxp .t{font-weight:600}.mf-fxp ul{margin:2px 0 0;padding-left:16px}'
       + '.mf-pz{grid-column:2/4;margin:4px 0 0;padding:8px 10px;background:#fafaf8;border-radius:8px;list-style:none;font-size:14px;display:grid;gap:4px}'
       + '.mf-conf{grid-column:2/4;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}.mf-conf input{flex:1;min-width:180px;border:1px solid #ddd;border-radius:8px;padding:6px 8px;font:inherit;font-size:14px}.mf-msg{font-size:14px;color:var(--g,#5f5f5a)}'
       + '.mf-tabs{display:flex;gap:6px;flex-wrap:wrap}.mf-tabs button{min-height:40px;border:1px solid #ddd;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}.mf-tabs button.on{background:var(--osc,#111);color:#fff;border-color:var(--osc,#111)}'
@@ -121,7 +124,7 @@
           .concat(f.estado === 'lista' && (f.piezas || []).some(function (z) { return z.estado === 'suspendida' && !z.ajena; }) ? [['reanudar', 'Reanudar']] : [])
           // Funcion lista con pasos de otra compania que se pueden asignar: es un Completar (sus preguntas propias son opcionales).
           .concat(f.estado === 'lista' && (f.piezas || []).some(function (z) { return z.estado === 'no_aplica' && z.prestada && !z.ajena; }) ? [['completar', 'Completar']] : [])).map(function (a, i) { return '<button class="mf-btn" style="margin:0 0 4px 4px;min-height:40px" data-mf-pedir="' + h(f.id) + '" data-mf-que="' + a[0] + '">' + a[1] + '</button>'; }).join('');
-        var piezas = '<ul class="mf-pz" data-mf-pz="' + h(f.id) + '" hidden>' + (f.piezas || []).map(function (z) { return '<li>' + MF.chip(z.estado) + ' ' + h(z.nombre) + (z.prestada && z.estado !== 'no_aplica' ? ' <span class="mf-sub">· usa ' + (z.prestada === '*' ? 'la del motor común' : 'la de ' + h(z.prestada_nombre || z.prestada)) + '</span>' : '') + (z.se_construye_en ? ' <span class="mf-sub">· se construirá en ' + h(z.se_construye_en) + '</span>' : '') + (z.motivo ? ' <span class="mf-sub">· ' + h(z.motivo) + '</span>' : '') + '</li>'; }).join('') + '</ul>';
+        var piezas = '<ul class="mf-pz" data-mf-pz="' + h(f.id) + '" hidden>' + (f.piezas || []).map(function (z) { return '<li>' + MF.chip(z.estado) + ' ' + h(z.nombre) + (z.prestada && z.estado !== 'no_aplica' ? ' <span class="mf-sub">· usa ' + (z.prestada === '*' ? 'la del motor común' : 'la de ' + h(z.prestada_nombre || z.prestada)) + '</span>' : '') + (z.se_construye_en ? ' <span class="mf-sub">· se construirá en ' + h(z.se_construye_en) + '</span>' : '') + (z.motivo ? ' <span class="mf-sub">· ' + h(z.motivo) + '</span>' : '') + (z.como ? '<div class="mf-como">' + h(z.como) + '</div>' : '') + MF.procesos(z.procesos) + '</li>'; }).join('') + '</ul>';
         return '<div class="mf-fn"><span class="mf-dot ' + e[1] + '" title="' + h(e[0]) + '"></span><div><div class="t">' + h(f.nombre) + ' <span class="mf-sub">· ' + h(e[0]) + '</span></div><div class="d">' + h(f.resuelve) + '</div>'
           + (f.motivo ? '<div class="d">' + h(f.motivo) + '</div>' : '') + (f.nota ? '<div class="d">' + h(f.nota) + '</div>' : '') + (q.length && f.estado !== 'no_aplica' ? '<div class="q">Falta: ' + h(q.join(' · ')) + '</div>' : '')
           + (pd ? '<div class="d">Pedido el ' + h(window.MP ? window.MP.fecha(pd.fecha) : pd.fecha) + ': ' + h(String(pd.instruccion || '').replace(/\s*\[funcion=[^\]]+\]/, '').replace(/\. Nota: .*$/, '').replace(/(»)\s*\(.*$/, '$1')) + (pd.estado === 'por_aclarar' ? ' · <b>tiene dudas para ti en Pedidos</b>' : '') + '</div>' : '')
@@ -134,6 +137,45 @@
     }).join('');
     return '<div class="mf-wrap">' + resumen + '<div class="mf-box"><h2>Funciones por módulo</h2>' + mods + '</div></div>';
   };
+  // 8-dic-2026 (Mike): para que sirve cada proceso (solo portal de alta) y como hace cada compania un mismo paso.
+  MF.procesos = function (ps) {
+    if (!ps || !ps.length) return '';
+    return '<ul class="mf-proc">' + ps.map(function (x) { return '<li><b>' + h(x.nombre) + '</b>' + (x.activo ? '' : ' <span class="mf-sub">(apagado)</span>') + (x.para ? '<br>' + h(x.para) : '') + (x.dispara ? ' <span class="mf-sub">· ' + h(x.dispara) + '</span>' : '') + '</li>'; }).join('') + '</ul>';
+  };
+  MF.comoPorCompania = function (cs, i, j) {
+    var base = ((((cs[0] || {}).modulos || [])[i] || {}).funciones || [])[j] || {};
+    var filas = (base.piezas || []).filter(Boolean).map(function (z0, k) {
+      var cs2 = cs.map(function (c) { var g = (((((c.modulos || [])[i] || {}).funciones || [])[j] || {}).piezas || []).filter(Boolean).filter(function (x) { return x.id === z0.id; })[0] || {}; return g.como && g.estado !== 'no_aplica' ? '<li><b>' + h(c.nombre) + ':</b> ' + h(g.como) + '</li>' : ''; }).join('');
+      return cs2 ? '<div class="mf-fxp"><div class="t">' + h(z0.nombre) + '</div><ul>' + cs2 + '</ul></div>' : '';
+    }).join('');
+    return filas;
+  };
+  // 8-dic-2026 (Mike): pestana Cambios del portal de alta. Primero lo comun (ya aplica a todos), luego lo propio de cada compania
+  // (candidatos a llevar a las demas). Sale del inventario diario; la pagina filtra 7 o 30 dias. Sin recarga automatica.
+  MF.cambios = function (lista, cs, dias) {
+    lista = lista || [];
+    var hoy = new Date(), limite = new Date(hoy.getTime() - dias * 864e5).toISOString().slice(0, 10);
+    var xs = lista.filter(function (x) { return x.fecha >= limite; });
+    var filtro = '<div class="mf-tabs" style="margin:0">' + [7, 30].map(function (n) { return '<button data-ma-dias="' + n + '" class="' + (dias === n ? 'on' : '') + '">Últimos ' + n + ' días</button>'; }).join('') + '</div>';
+    var fn = function (t, fid) { var c = cs.filter(function (k) { return k.tenant === t; })[0]; if (!c) return null; for (var i = 0; i < (c.modulos || []).length; i++) { var f = (c.modulos[i].funciones || []).filter(function (g) { return g.id === fid; })[0]; if (f) return f; } return null; };
+    var renglon = function (x, propio) {
+      var sin = !x.funcion;
+      var otras = !propio || sin ? [] : cs.filter(function (c) { var f = fn(c.tenant, x.funcion_id); return c.tenant !== x.tenant && c.padre !== x.tenant && c.usa !== x.tenant && f && f.estado !== 'lista' && !f.fija; });
+      return '<li class="mf-cb"><div class="t">' + h(x.nombre) + ' <span class="mf-sub">· ' + (x.nuevo ? 'nuevo' : 'cambió') + ' el ' + h(window.MP && window.MP.fecha ? window.MP.fecha(x.fecha) : x.fecha) + (x.activo ? '' : ' · apagado') + '</span></div>'
+        + (x.para ? '<div class="d">' + h(x.para) + '</div>' : '')
+        + '<div class="d">' + (sin ? '<span class="mf-mal">Sin función en el catálogo: Great Revenue la agrega.</span>' : h(x.area) + ' › ' + h(x.funcion) + ' › ' + h(x.paso)) + '</div>'
+        + (otras.length ? '<div class="d">Llevarla a: ' + otras.map(function (c) { return '<button class="mf-btn" data-ma-llevar="' + h(c.tenant) + '|' + h(x.area_id) + '">' + h(c.nombre) + '</button>'; }).join(' ') + '</div>' : '')
+        + '</li>';
+    };
+    var comunes = xs.filter(function (x) { return x.comun; });
+    var porCia = {}; xs.filter(function (x) { return !x.comun; }).forEach(function (x) { (porCia[x.compania] = porCia[x.compania] || []).push(x); });
+    var cias = Object.keys(porCia).sort();
+    var vacio = !xs.length ? '<p class="mf-vacio">No hubo cambios en los últimos ' + dias + ' días.' + (dias === 7 ? ' Toca «Últimos 30 días» para ver más.' : '') + '</p>' : '';
+    return '<div class="mf-box"><h2>Cambios</h2><p class="mf-sub" style="margin:0 0 8px">Qué se creó o cambió en el motor. Si un cambio propio de una compañía resuelve algo que otras necesitan, llévalo: se abre esa compañía con su área para pedirlo.</p>' + filtro + vacio
+      + (comunes.length ? '<h3 class="mf-h3">Piezas comunes (' + comunes.length + '): ya aplican a todas las compañías</h3><ul class="mf-cl">' + comunes.map(function (x) { return renglon(x, false); }).join('') + '</ul>' : '')
+      + cias.map(function (c) { return '<h3 class="mf-h3">' + h(c) + ' (' + porCia[c].length + ')</h3><ul class="mf-cl">' + porCia[c].map(function (x) { return renglon(x, true); }).join('') + '</ul>'; }).join('')
+      + '</div>';
+  };
   // En Comparar todas cada estado lleva su simbolo (no depende solo del color).
   var SIM = { lista: '✓', falta: '!', apagada: '○', suspendida: 'Ⅱ', no_aplica: '–' };
   MF.matriz = function (cs) {
@@ -141,13 +183,17 @@
     var head = '<tr><th>Función</th>' + cs.map(function (c) { return '<th class="c"><button class="mf-link" data-mf-cia="' + h(c.tenant) + '">' + h(c.nombre) + '</button></th>'; }).join('') + '</tr>';
     var filas = (cs[0].modulos || []).map(function (m, i) {
       return '<tr class="mf-modrow"><td colspan="' + (cs.length + 1) + '">' + h(m.nombre) + '</td></tr>' + (m.funciones || []).map(function (f, j) {
-        return '<tr><td>' + h(f.nombre) + '</td>' + cs.map(function (c) { var g = (((c.modulos || [])[i] || {}).funciones || [])[j] || {}; var e = MF.EST[g.estado] || ['', 'mf-na']; return '<td class="c" title="' + h(c.nombre + ': ' + e[0]) + '"><span class="mf-sim ' + e[1] + '" aria-label="' + h(e[0]) + '">' + (SIM[g.estado] || '·') + '</span></td>'; }).join('') + '</tr>';
+        var det = MF.comoPorCompania(cs, i, j);
+        return '<tr><td>' + (det ? '<button class="mf-link mf-fxb" data-mf-fx="' + i + '-' + j + '" aria-expanded="false">' + h(f.nombre) + '</button>' : h(f.nombre)) + '</td>' + cs.map(function (c) { var g = (((c.modulos || [])[i] || {}).funciones || [])[j] || {}; var e = MF.EST[g.estado] || ['', 'mf-na']; return '<td class="c" title="' + h(c.nombre + ': ' + e[0]) + '"><span class="mf-sim ' + e[1] + '" aria-label="' + h(e[0]) + '">' + (SIM[g.estado] || '·') + '</span></td>'; }).join('') + '</tr>' + (det ? '<tr class="mf-fxd" data-mf-fxd="' + i + '-' + j + '" hidden><td colspan="' + (cs.length + 1) + '">' + det + '</td></tr>' : '');
       }).join('');
     }).join('');
     return '<div class="mf-scroll"><table class="mf-tabla"><thead>' + head + '</thead><tbody>' + filas + '</tbody></table></div><p class="mf-sub">' + ['lista', 'falta', 'apagada', 'suspendida', 'no_aplica'].map(function (e) { return '<span class="mf-sim ' + MF.EST[e][1] + '" style="margin-right:4px">' + SIM[e] + '</span>' + MF.EST[e][0]; }).join(' &nbsp; ') + '</p>';
   };
   // Mostrar u ocultar los pasos de una funcion (sin pedir nada al motor).
   MF.activarVer = function (raiz) {
+    Array.prototype.forEach.call(raiz.querySelectorAll('[data-mf-fx]'), function (b) {
+      b.onclick = function () { var z = raiz.querySelector('[data-mf-fxd="' + b.getAttribute('data-mf-fx') + '"]'); if (z) { z.hidden = !z.hidden; b.setAttribute('aria-expanded', z.hidden ? 'false' : 'true'); } };
+    });
     Array.prototype.forEach.call(raiz.querySelectorAll('[data-mf-ver]'), function (b) {
       b.onclick = function () { var z = raiz.querySelector('[data-mf-pz="' + b.getAttribute('data-mf-ver') + '"]'); if (z) { z.hidden = !z.hidden; b.textContent = z.hidden ? 'Ver cómo funciona' : 'Ocultar'; } };
     });
