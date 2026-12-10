@@ -23,3 +23,16 @@ Mike trabaja con varias cuentas de Claude. Este repositorio es la fuente de verd
 - Español, tuteo, directo, sin emojis.
 - Nunca subas llaves, claves ni tokens; en repositorios públicos, tampoco datos de clientes.
 <!-- reglas-comunes-mike:fin -->
+
+## Avisar a la línea base (Mike, 10-dic-2026)
+
+La línea base del motor vive en `MikeAguirreCEO/Motor-REA-Base` (copia local `~/Motor-REA-Base`). El reporte de los viernes ya
+lista los commits de la semana de este repositorio, hechos desde cualquier cuenta. Lo que no sabe es **para qué** se hizo un cambio:
+
+- Si un cambio de aquí cambia cómo funciona el motor de alguna compañía (un proceso, una página o portal, una regla, el cerebro de
+  conocimiento que usan los procesos), escribe un aviso con `~/Motor-REA-Base/plantillas/aviso_de_cambio_vA.md` en
+  `~/Motor-REA-Base/bandeja/AAAA-MM-DD-<compañía>-<tema>.md` y guárdalo en ese repositorio con `guarda.py`.
+- Sin acceso a esa carpeta: «Aviso para la línea base» en la nota de entrega de aquí (el reporte del viernes la detecta).
+- No hace falta aviso para documentos, notas, pruebas que se borran ni cambios de datos.
+- 3 o más cambios por decidir, o uno que toca a una persona, una compañía o un texto que ve el cliente: revisión con casillas
+  (`~/.claude/reglas/propuestas_de_cambio_vB.md`, formato oficial GR_Formato_Revision_con_Casillas_vB).
