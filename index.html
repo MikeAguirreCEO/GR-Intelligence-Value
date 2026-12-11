@@ -7273,6 +7273,10 @@ document.addEventListener('click', function(ev){
    La mide los dias 1 y 15 a las 7:00 «GR — Calidad del CRM (HubSpot)»; la entrega «GR — Calidad del CRM para el tablero».
    Solo numeros agregados de HubSpot, ningun dato de personas. */
 var CALIDAD_URL = 'https://mikea.app.n8n.cloud/webhook/gr-calidad';
+/* 11dic2026 (Mike, revisión GR F1): igual que IT Institute desde el 9-dic. El ciclo se lee en días naturales y no es la suma
+   de los plazos de las fases; así no se confunde con el semáforo de cada fase. Solo cambia el texto; el cálculo es el mismo. */
+var CAL_CICLO_ET='Ciclo de venta promedio (días naturales)';
+var CAL_CICLO_EX='Días naturales promedio desde que nace la oportunidad hasta su cierre, de las ganadas en los últimos 12 meses. Se mide de inicio a cierre: no es la suma de los plazos de las fases. Mientras menos, mejor.';
 var CAL_RAW = null, CAL_CARGANDO = false;
 function calEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function calFmt(r){ if(!r||r.valor===null||r.valor===undefined||r.valor==='') return '—'; var v=Number(r.valor);
@@ -7332,7 +7336,7 @@ function calTablaSeccion(cols,D,s,EX){ var l=(s.indicadores||[]).filter(function
   var h='<div style="overflow-x:auto"><table class="data-table" style="width:100%;border-collapse:collapse;font-size:13px">'+calCabeza(cols,(conMeta?'<th style="text-align:right;padding:6px">Meta '+grI('calidad.col.anterior')+'</th>':'')+'<th style="text-align:right;padding:6px">Calificación '+grI('calidad.col.calificacion')+'</th><th style="text-align:left;padding:6px">Quién lo mejora '+grI('calidad.col.quien')+'</th>')+'<tbody>';
   l.forEach(function(k){ var r=D[k], vh=ult.val[k], pt=s.califica===false?null:calPts(r,vh,ult.ab,(ult.metas||{})[k]), a=ini.val[k], peso=calPeso(s,k);
     var ptx=s.califica===false?'<span style="color:var(--text-dim);font-size:11px">no califica</span>':(pt===null?'<span style="color:var(--text-dim);font-size:11px">referencia</span>':(peso?calNum(pt):Math.round(pt)+' <span style="color:var(--text-dim);font-size:11px">no suma</span>'));
-    h+='<tr style="border-top:1px solid var(--border)"><td style="padding:6px"><b>'+(pt!==null&&peso?'<span style="color:'+calSemP(pt)+'">●</span> ':'')+calEsc(r.etiqueta)+'</b>'+(EX[k]?'<div style="font-size:11px;color:var(--text-dim)">'+calEsc(EX[k])+'</div>':'')+'</td>'+
+    h+='<tr style="border-top:1px solid var(--border)"><td style="padding:6px"><b>'+(pt!==null&&peso?'<span style="color:'+calSemP(pt)+'">●</span> ':'')+calEsc(r.tipo==='ciclo'?CAL_CICLO_ET:r.etiqueta)+'</b>'+((r.tipo==='ciclo'?CAL_CICLO_EX:EX[k])?'<div style="font-size:11px;color:var(--text-dim)">'+calEsc(r.tipo==='ciclo'?CAL_CICLO_EX:EX[k])+'</div>':'')+'</td>'+
       cols.map(function(c,i){ var v=c.m.val[k]; return '<td style="text-align:right;padding:6px">'+(i===cols.length-1?'<b>':'')+calFmt({valor:v,tipo:r.tipo})+(i===cols.length-1?'</b>':'')+'</td>'; }).join('')+
       '<td style="text-align:right;padding:6px">'+(cols.length>1?calCambio({valor:a},{valor:vh,tipo:r.tipo,mejor:r.mejor},false):'—')+'</td>'+
       (conMeta?'<td style="text-align:right;padding:6px">'+(calTieneMeta(k)?calFmt({valor:(ult.metas||{})[k],tipo:r.tipo}):'—')+'</td>':'')+
