@@ -1122,8 +1122,8 @@ function abrirEditarDealGR(dealId){
   var _c=d.campos||{}; window.__grSecuencia=null;
   grmdPintarOrigen({_parcial:true, camino:_c.gr_origen||'', como_llego:_c.gr_como_llego||'', campana:_c.gr_secuencia_origen||'', canal:_c.gr_canal_respuesta||'', sector:_c.gr_sector||'', area:_c.gr_area||'', nivel:_c.gr_nivel||'', tamano:_c.gr_tamano||'', pais:_c.gr_pais||'', tipo_senal:_c.gr_tipo_senal||'', tipo_interes:_c.gr_tipo_interes||'', aperturas:_c.gr_aperturas||'', fecha_senal:_c.gr_fecha_senal||'', remitente:_c.gr_remitente||''});
   var _sb=document.getElementById('grmd-secuencia'); if(_sb) _sb.innerHTML='<div class="md-nota">Toda la secuencia de la persona, de la cuenta de Amplemarket de GR (sin costo).</div><button class="md-btn" onclick="window.__grSecuencia=null;grmdCargarSecuencia()" style="margin-top:8px;color:#06B6D4;border:1px solid #06B6D480;">Ver la secuencia completa</button>'; var _sr=document.getElementById('grmd-sec-res'); if(_sr) _sr.textContent='';
-  var _mot=(pipeCfg()||{}).motivos||[];
-  document.getElementById('grmd-motivo').innerHTML='<option value="">Elige el motivo…</option>'+_mot.map(function(m){return '<option value="'+grEsc(m.valor)+'">'+grEsc(m.label)+'</option>';}).join('');
+  // 11dic2026 (Mike): el motivo de perdida es texto libre; se guarda en el campo de texto de HubSpot.
+  document.getElementById('grmd-motivo').value='';
   var stgs=grStagesForSelect(); var curId=''; stgs.forEach(function(x){ if(x.id===d.stage) curId=x.id; });
   window.__grEditStageOrig=String(d.stage||'');
   document.getElementById('grmd-stage').innerHTML=stgs.map(function(x){return '<option value="'+x.id+'"'+(x.id===curId?' selected':'')+'>'+grEsc(x.label)+'</option>';}).join('');
@@ -1495,11 +1495,12 @@ async function guardarDealGR(){
   var stt=document.getElementById('grmd-status'); var btn=document.getElementById('grmd-save');
   var _sel=document.getElementById('grmd-contact'); var _ph=document.getElementById('grmd-phone');
   var phoneChanged=!!(_sel&&_ph&&_sel.value&&_ph.value!==(_ph.getAttribute('data-orig')||''));
-  var motivo=esStagePerdida(stage)?(document.getElementById('grmd-motivo').value||''):'';
-  if(esStagePerdida(stage) && !motivo){ stt.textContent='Elige el motivo de pérdida antes de guardar.'; stt.style.color='#DB0540'; return; }
+  var motivo=esStagePerdida(stage)?String(document.getElementById('grmd-motivo').value||'').replace(/\s+/g,' ').trim():'';
+  if(esStagePerdida(stage) && !motivo){ stt.textContent='Escribe qué pasó antes de guardar la oportunidad como perdida.'; stt.style.color='#DB0540'; document.getElementById('grmd-motivo').focus(); return; }
+  if(esStagePerdida(stage) && motivo.length<15){ stt.textContent='Cuenta un poco más qué pasó (mínimo 15 caracteres).'; stt.style.color='#DB0540'; document.getElementById('grmd-motivo').focus(); return; }
   stt.textContent='Guardando…'; stt.style.color='#9CA3AF'; btn.disabled=true;
   try{
-    var body={dealId:dealId,dealstage:stage}; if(close) body.closedate=close; if(motivo) body.motivo=motivo;
+    var body={dealId:dealId,dealstage:stage}; if(close) body.closedate=close; if(motivo) body.motivo_texto=motivo;
     var campos=grmdCamposCambiados(); if(Object.keys(campos).length) body.campos=campos;
     var r=await fetch('https://mikea.app.n8n.cloud/webhook/gr-deal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -6859,8 +6860,8 @@ if (document.readyState === 'loading') {
               <label class="md-lbl" for="grmd-stage">Etapa</label>
               <select id="grmd-stage" class="md-in" onchange="grmdAplicarBloqueo()"></select>
               <div id="grmd-motivo-box" style="display:none;margin-top:12px;">
-                <label class="md-lbl" for="grmd-motivo" style="color:#FCA5A5;">Motivo de pérdida (obligatorio)</label>
-                <select id="grmd-motivo" class="md-in" style="border-color:#DB054080;"></select>
+                <label class="md-lbl" for="grmd-motivo" style="color:#FCA5A5;">¿Por qué se perdió? (obligatorio)</label>
+                <textarea id="grmd-motivo" class="md-in" rows="4" maxlength="5000" placeholder="Cuenta qué pasó: qué dijo el cliente, con quién se fue, qué faltó. Queda en HubSpot." style="border-color:#DB054080;resize:vertical;min-height:84px;font-family:inherit;"></textarea>
               </div>
               <label class="md-lbl" for="grmd-close" style="margin-top:12px;">Fecha de cierre</label>
               <input id="grmd-close" class="md-in" type="date" onfocus="try{this.showPicker&&this.showPicker()}catch(e){}" onclick="try{this.showPicker&&this.showPicker()}catch(e){}" oninput="grmdPretty()">
