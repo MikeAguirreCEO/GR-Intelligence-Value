@@ -1452,6 +1452,8 @@ function grmdAplicarBloqueo(){
   if(!sel||!inp||!nota) return;
   var cfg=grmdProspCfg(sel.value);
   var mb=document.getElementById('grmd-motivo-box'); if(mb) mb.style.display=esStagePerdida(sel.value)?'block':'none';
+  // 12dic2026 auditoria: si la oportunidad ya estaba perdida, el motivo que ya tiene se conserva; escribir uno nuevo es opcional.
+  var ml=document.querySelector('label[for="grmd-motivo"]'); if(ml) ml.textContent=(esStagePerdida(sel.value) && String(sel.value)===String(window.__grEditStageOrig||''))?'¿Quieres cambiar el motivo de pérdida? (opcional: si lo dejas vacío se queda el que ya tiene en HubSpot)':'¿Por qué se perdió? (obligatorio)';
   if(cfg){
     inp.disabled=true; inp.style.opacity='.45'; inp.style.cursor='not-allowed';
     var d=window.__grEditDias;
@@ -1496,16 +1498,21 @@ async function guardarDealGR(){
   var _sel=document.getElementById('grmd-contact'); var _ph=document.getElementById('grmd-phone');
   var phoneChanged=!!(_sel&&_ph&&_sel.value&&_ph.value!==(_ph.getAttribute('data-orig')||''));
   var motivo=esStagePerdida(stage)?String(document.getElementById('grmd-motivo').value||'').replace(/\s+/g,' ').trim():'';
-  if(esStagePerdida(stage) && !motivo){ stt.textContent='Escribe qué pasó antes de guardar la oportunidad como perdida.'; stt.style.color='#DB0540'; document.getElementById('grmd-motivo').focus(); return; }
-  if(esStagePerdida(stage) && motivo.length<15){ stt.textContent='Cuenta un poco más qué pasó (mínimo 15 caracteres).'; stt.style.color='#DB0540'; document.getElementById('grmd-motivo').focus(); return; }
+  // 12dic2026 auditoria: editar una oportunidad que ya estaba perdida no pide ni borra el motivo que ya tiene.
+  var yaPerdida=esStagePerdida(stage) && String(stage)===String(window.__grEditStageOrig||'');
+  if(esStagePerdida(stage) && !motivo && !yaPerdida){ stt.textContent='Escribe qué pasó antes de guardar la oportunidad como perdida.'; stt.style.color='#DB0540'; document.getElementById('grmd-motivo').focus(); return; }
+  if(esStagePerdida(stage) && motivo && motivo.length<15){ stt.textContent='Cuenta un poco más qué pasó (mínimo 15 caracteres).'; stt.style.color='#DB0540'; document.getElementById('grmd-motivo').focus(); return; }
   stt.textContent='Guardando…'; stt.style.color='#9CA3AF'; btn.disabled=true;
   try{
-    var body={dealId:dealId,dealstage:stage}; if(close) body.closedate=close; if(motivo) body.motivo_texto=motivo;
+    var body={dealId:dealId}; if(!(yaPerdida && !motivo)) body.dealstage=stage; if(close) body.closedate=close; if(motivo) body.motivo_texto=motivo;
     var campos=grmdCamposCambiados(); if(Object.keys(campos).length) body.campos=campos;
-    var r=await fetch('https://mikea.app.n8n.cloud/webhook/gr-deal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    var res=null; try{ res=await r.json(); }catch(e){ res=null; }
-    if(!res || res.ok!==true) throw new Error((res&&res.error)||'HubSpot no confirmó el cambio');
+    var res={ok:true,deal:{}};
+    if(body.dealstage || body.closedate || body.campos){
+      var r=await fetch('https://mikea.app.n8n.cloud/webhook/gr-deal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      res=null; try{ res=await r.json(); }catch(e){ res=null; }
+      if(!res || res.ok!==true) throw new Error((res&&res.error)||'HubSpot no confirmó el cambio');
+    }
     // Se confirma con lo que HubSpot dice que quedo guardado, no con lo que se mando.
     var hp=((res.deal||{}).properties)||{};
     if(hp.dealstage && String(hp.dealstage)!==String(stage)) throw new Error('HubSpot dejó otra etapa');
