@@ -1507,6 +1507,7 @@ async function guardarDealGR(){
     var body={dealId:dealId}; if(!(yaPerdida && !motivo)) body.dealstage=stage; if(close) body.closedate=close; if(motivo) body.motivo_texto=motivo;
     var campos=grmdCamposCambiados(); if(Object.keys(campos).length) body.campos=campos;
     var res={ok:true,deal:{}};
+    if(!(body.dealstage || body.closedate || body.campos) && !phoneChanged){ stt.textContent='No hay cambios que guardar.'; stt.style.color='#9CA3AF'; btn.disabled=false; return; }
     if(body.dealstage || body.closedate || body.campos){
       var r=await fetch('https://mikea.app.n8n.cloud/webhook/gr-deal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!r.ok) throw new Error('HTTP '+r.status);
