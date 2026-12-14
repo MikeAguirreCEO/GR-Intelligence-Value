@@ -1,0 +1,19 @@
+# Orden de repositorios y Drive (N1, N4 · G7), 14-dic-2026.
+# Este repositorio es público: aquí nunca entra nada de esto.
+# Perfiles y datos de navegador
+chrome_*/
+*_profile/
+Default/
+# Sistema y temporales
+.DS_Store
+*.tmp
+*.log
+*.swp
+scratchpad/
+.cache/
+node_modules/
+# Llaves y configuración local
+.env
+.env.*
+*.pem
+*.key
