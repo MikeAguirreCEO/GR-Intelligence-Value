@@ -239,7 +239,7 @@ body.ocupado .acciones button{opacity:.5;pointer-events:none}
           + (d.minuta_partner ? '' : '<p class="nota">El motor no escribió minuta para el fabricante en esta reunión: escríbela tú si hace falta.</p>')
           + '<label class="campo">Enviar desde<select id="faRem">' + rems.map(function (r) { return '<option value="' + h(r.correo) + '"' + (r.correo === faRem ? ' selected' : '') + '>' + h(r.nombre) + ' · ' + h(r.correo) + '</option>'; }).join('') + '</select></label>'
           + '<label class="campo">Para (correos de ' + h(d.partner) + ', separa con comas)<input id="faPara" value="' + h((d.contactos_fabricante || []).join(', ')) + '" placeholder="nombre@' + h((d.dominios_partner || [''])[0]) + '"></label>'
-          + '<label class="campo">Copia (solo equipo o fabricante)<input id="faCopia" value="' + h(copiaPara(faRem)) + '"></label>'
+          + '<label class="campo">Copia (solo equipo o fabricante)<input id="faCopia" value="' + h([copiaPara(faRem)].concat(d.copia_fabricante || []).filter(Boolean).join(', ')) + '"></label>'
           + '<label class="campo">Asunto<input id="faAsunto" value="' + h('Minuta · ' + (d.empresa || '') + ' · ' + (d.fecha || '')) + '"></label>'
           + '<label class="campo">Texto (sale con el diseño de IT Institute y tu firma)<textarea id="faTexto" class="largo">' + h(d.minuta_partner ? d.minuta_partner + '\n\n' + firmaDe(faRem) : '') + '</textarea></label>')
         + '<div class="acciones">' + (fe ? '' : '<button class="p" id="bPartner"' + (falta ? ' disabled title="Primero elige la oportunidad"' : '') + '>Enviar al fabricante</button>') + '<button class="s" data-corr="partner">Corregir</button><span class="msg" id="mFa"></span></div></div>';
