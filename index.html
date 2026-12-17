@@ -3719,7 +3719,9 @@ function renderPendientes() {
 }
 
 // ====== EDITOR DE TAREAS v3 (campos controlados + calendario propio + nueva en blanco) ======
-const PERSONAS = catPersonaIds(); // centralizado en catálogo (CAT)
+// 17dic2026: se lee del catálogo cada vez (antes se leía al cargar la página, cuando el catálogo aún no llegaba, y la lista quedaba vacía: solo «Otro…»).
+function PERSONAS_(){ return catPersonaIds(); }
+function tmRespOpciones(){ var el=document.getElementById('tm-resp'); if(el) el.innerHTML = selOptions(PERSONAS_(), '') + '<option value="__OTRO__">Otro…</option>'; }
 function EARLY_STAGES_(){ return catEtapasFase('prospeccion').map(function(s){ return s.label; }); }
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const MESES_CORTO = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -3879,7 +3881,7 @@ function ensureTaskModal() {
   document.body.appendChild(m);
   // 16nov2026 (Mike): solo los 14 productos oficiales; el valor es el codigo que ya usan las oportunidades (3V, no 360).
   document.getElementById('tm-prod').innerHTML = '<option value="">— sin producto —</option>' + prodOpcionesFijar(((DATA&&DATA.deals)||[]).map(function(d){ return d.prod; }), '').map(function(o){ return '<option value="' + grEsc(o[0]) + '" title="' + grEsc(o[2]) + '">' + grEsc(o[1]) + '</option>'; }).join('');
-  document.getElementById('tm-resp').innerHTML = selOptions(PERSONAS, '') + '<option value="__OTRO__">Otro…</option>';
+  tmRespOpciones();
   document.getElementById('tm-resp').addEventListener('change', e => {
     document.getElementById('tm-resp-otro').style.display = e.target.value === '__OTRO__' ? 'block' : 'none';
   });
@@ -3951,6 +3953,8 @@ function openTaskEditor(ds) {
   _tmProd.disabled = false; _tmProd.style.opacity = '1';
   document.getElementById('tm-client').value = _taskCtx.client || '';
   document.getElementById('tm-accion').value = parsed.accion;
+  tmRespOpciones();
+  const PERSONAS = PERSONAS_();
   const respSel = document.getElementById('tm-resp'), respOtro = document.getElementById('tm-resp-otro');
   if (ds.persona && PERSONAS.includes(ds.persona)) { respSel.value = ds.persona; respOtro.style.display = 'none'; }
   else if (ds.persona) { respSel.value = '__OTRO__'; respOtro.style.display = 'block'; respOtro.value = ds.persona; }
@@ -3975,7 +3979,8 @@ function enterNewTaskMode() {
   document.getElementById('tm-date').value = '';
   document.getElementById('tm-date-display').value = '';
   document.getElementById('tm-cal').style.display = 'none';
-  document.getElementById('tm-resp').value = PERSONAS[0];
+  tmRespOpciones();
+  document.getElementById('tm-resp').value = PERSONAS_()[0] || '__OTRO__';
   document.getElementById('tm-resp-otro').style.display = 'none';
   // producto y empresa se conservan (misma oportunidad), pero editables
   setMode('new');
@@ -4804,7 +4809,7 @@ function renderAlertas() {
       const puedeResolver = (a.categoria === 'Cerrar' || a.categoria === 'ReActivar');
       let resolverCell;
       if (puedeResolver && a.dealId) {
-        const personaA = (a.owner && PERSONAS.includes(a.owner)) ? a.owner : '';
+        const personaA = (a.owner && PERSONAS_().includes(a.owner)) ? a.owner : '';
         resolverCell = `<td><button data-alertaction="1" data-did="${escA(a.dealId)}" data-oid="${escA(a.ownerId || '')}" data-client="${escA(a.dealName)}" data-prod="${escA(a.prod || '')}" data-stages="${escA(a.stage || '')}" data-persona="${escA(personaA)}" style="background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff;border:none;padding:6px 10px;border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">Generar siguiente acción</button></td>`;
       } else if (a.dealId && ['vincularContacto','definirMonto','etiquetarProducto','resolverDuplicado'].indexOf(a.accion) >= 0) {
         resolverCell = `<td><button class="btn-action grf-open" data-acc="${a.accion}" data-did="${escA(a.dealId)}" data-nom="${encodeURIComponent(a.dealName || '')}">Resolver</button></td>`;
