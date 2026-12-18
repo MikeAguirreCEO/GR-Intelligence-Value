@@ -422,6 +422,7 @@ body {
 .gr-subtab.active { background:linear-gradient(135deg, var(--purple), var(--pink)); color:#fff; border-color:transparent; }
 .gr-subtab .n { display:inline-block; margin-left:6px; padding:0 7px; border-radius:10px; background:rgba(0,0,0,.25); font-size:12px; }
 .rp-chip { min-height:40px; font-size:14px; padding:8px 14px; border-radius:20px; }
+.rp-btn.rp-prim { background:#FFCD00; color:#111; border-color:#FFCD00; font-weight:600; }
 .rp-btn { min-height:40px; padding:8px 14px; font-size:14px; border-radius:8px; border:1px solid var(--border); background:var(--bg-3); color:var(--text); cursor:pointer; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; }
 .rp-tbl td, .rp-tbl th { font-size:14px; vertical-align:top; }
 .rp-ok { color:#62D175; } .rp-no { color:#FFCD00; font-weight:600; } .rp-na { color:#6B7280; }
@@ -1040,6 +1041,8 @@ var GR_AYUDA_FIJA={
     'pendientes.vista':'Tareas: los pendientes de HubSpot por persona. Reuniones pendientes: las reuniones con gente de fuera a las que les falta algo (grabación, correo de siguientes pasos, minuta o la nota en HubSpot), para revisarlas en el Sync de seguimientos.',
     'reupend.periodo':'Qué reuniones se ven según su fecha. «Este mes» es el mes en curso; «Últimos 7 días» sirve para el Sync del viernes.',
     'reupend.falta':'Filtra por lo que le falta a la reunión. El número es cuántas reuniones lo tienen pendiente con el periodo elegido.',
+    'reupend.fuera':'No se cuentan las reuniones que el motor no procesa: privadas del calendario (p. ej. Terapia), con título interno (Int, Interna) o en las que de fuera solo hubo gente de Itera o de un partner. Son las mismas reglas del Post-Reunión.',
+    'reupend.procesar':'Abre, una tras otra, la página de siguientes pasos de cada reunión grabada a la que le falta algo (correo, minuta o nota en la oportunidad). Desde ahí eliges la oportunidad, revisas y envías.',
     'reupend.nota':'Dónde quedaron la Nota B y el coaching en HubSpot: en la oportunidad (lo correcto), solo en la empresa o el contacto (falta elegir la oportunidad) o en ningún lado.',
     'pendientes.reu.falta':'Filtra por lo que le falta a la reunión: grabación, correo de siguientes pasos o minuta. El número es cuántas reuniones lo tienen pendiente.',
     // Alertas
@@ -2807,7 +2810,7 @@ function grReuPend(todas, per) {
   var hace = function (d) { return new Date(Date.now() - 6 * 3600000 - d * 864e5).toISOString().slice(0, 10); };
   return (todas || []).filter(function (r) {
     if (!String(r.externos || '').trim() || !r.fecha || r.fecha > hoy) return false;
-    if (r.estado === 'No aplica' || r.estado === 'Interna') return false;
+    if (r.estado === 'No aplica' || r.estado === 'Interna' || r.no_procesa) return false;
     if (per === 'mes') return r.fecha.slice(0, 7) === mes;
     if (per === 'u7') return r.fecha >= hace(7);
     if (per === 'u30') return r.fecha >= hace(30);
@@ -2827,9 +2830,13 @@ function grRenderReunionesPend() {
     var FO = [['pend', 'Con algo pendiente'], ['grabacion', 'Sin grabación'], ['pasos', 'Sin siguientes pasos'], ['minuta', 'Sin minuta'], ['nota', 'Sin nota en la oportunidad'], ['proceso', 'En proceso'], ['todas', 'Todas']];
     var cuenta = function (k) { return k === 'todas' ? base.length : base.filter(function (r) { var f = grReuFalta(r); return k === 'pend' ? f.length > 0 : f.indexOf(k) >= 0; }).length; };
     var rs = base.filter(function (r) { var f = grReuFalta(r); return fsel === 'todas' ? true : fsel === 'pend' ? f.length > 0 : f.indexOf(fsel) >= 0; });
+    // 18dic2026 (Mike): fuera de la lista lo que el motor no procesa; botón para procesar las grabadas una tras otra.
+    var fuera = grReuPend((todas || []).filter(function (r) { return r.no_procesa; }).map(function (r) { return Object.assign({}, r, { no_procesa: '' }); }), per).length;
+    var porEnviar = base.filter(function (r) { return r.session_id && r.estado === 'Analizada' && grReuFalta(r).length; });
     var h = '<div class="section-title" style="font-size:16px;">Reuniones pendientes ' + grI('pendientes.reuniones') + ' <span class="section-count">' + rs.length + '</span>'
       + ' <button class="rp-btn" id="rp-act" style="margin-left:auto;">Actualizar</button></div>'
       + '<div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">Reuniones con gente de fuera y lo que les falta. Ábrela para enviar lo pendiente o márcala si no aplica.</div>'
+      + (porEnviar.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;"><button class="rp-btn rp-prim" id="rp-procesar">Procesar pendientes (' + porEnviar.length + ')</button> ' + grI('reupend.procesar') + '<span id="rp-proc-msg" style="font-size:14px;color:var(--text-dim);"></span></div>' : '')
       + '<div class="filters"><span class="filter-label">Periodo ' + grI('reupend.periodo') + '</span>' + PER.map(function (o) { return '<button class="chip rp-chip ' + (per === o[0] ? 'active' : '') + '" data-rpper="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>'
       + '<div class="filters"><span class="filter-label">Falta ' + grI('reupend.falta') + '</span>' + FO.map(function (o) { return '<button class="chip rp-chip ' + (fsel === o[0] ? 'active' : '') + '" data-rpfalta="' + o[0] + '">' + o[1] + ' ' + cuenta(o[0]) + '</button>'; }).join('') + '</div>';
     if (!rs.length) {
@@ -2841,7 +2848,7 @@ function grRenderReunionesPend() {
       rs.forEach(function (r) {
         var sg = r.estado !== 'Analizada';
         var resp = String(r.responsable || '').split('@')[0].replace(/\./g, ' ');
-        var acc = r.session_id && r.estado === 'Analizada' ? '<a class="rp-btn" target="_blank" rel="noopener" href="https://mikea.app.n8n.cloud/webhook/gr-postreunion?session_id=' + encodeURIComponent(r.session_id) + '">Abrir y enviar</a>' : '';
+        var acc = r.session_id && r.estado === 'Analizada' ? '<a class="rp-btn" target="_blank" rel="noopener" href="https://mikea.app.n8n.cloud/webhook/gr-postreunion?session_id=' + encodeURIComponent(r.session_id) + '">Abrir y enviar</a>' : (r.estado === 'Pendiente' && !r.cerrado_por ? '<div style="font-size:13px;color:var(--text-dim);">El motor la procesa en su siguiente corrida (cada 2 h).</div>' : '');
         acc += (grReuFalta(r).length ? '<select class="rp-btn" data-rp-marca="' + reuEsc(r.clave) + '" aria-label="Marcar la reunión" style="margin-top:6px;"><option value="">Marcar…</option>' + REU_MANUALES.map(function (e) { return '<option value="' + e + '">' + e + '</option>'; }).join('') + '</select>' : '');
         h += '<tr><td style="white-space:nowrap;color:#9ca3af;">' + reuDia(r.fecha) + '</td><td>' + grEsc(r.titulo || 'Reunión') + (r.cliente ? '<div style="font-size:12px;color:#9ca3af;">' + grEsc(r.cliente) + '</div>' : '') + '</td><td class="rp-hide-m" style="color:#9ca3af;text-transform:capitalize;">' + grEsc(resp) + '</td>'
           + '<td>' + (r.cerrado_por ? reuBadge(r.estado, r.dias, r.cerrado_por) : (r.estado === 'Sin grabacion' ? '<span class="rp-no">Falta</span>' : r.estado === 'Pendiente' ? '<span class="rp-na">En proceso</span>' : '<span class="rp-ok">✓</span>')) + '</td>'
@@ -2849,10 +2856,18 @@ function grRenderReunionesPend() {
       });
       h += '</tbody></table></div>';
     }
+    if (fuera) h += '<div style="margin-top:12px;font-size:14px;color:var(--text-dim);">Fuera de la lista: ' + fuera + (fuera === 1 ? ' reunión' : ' reuniones') + ' que el motor no procesa ' + grI('reupend.fuera') + '</div>';
     h += '<div style="margin-top:12px;font-size:12px;color:var(--text-mute);">Fuente: bitácora de reuniones del motor y sesiones post-reunión. Se actualiza con el botón Actualizar.</div>';
     c.innerHTML = h;
     c.querySelectorAll('[data-rpper]').forEach(function (b) { b.onclick = function () { window.__grRpPer = b.getAttribute('data-rpper'); grRenderReunionesPend(); }; });
     c.querySelectorAll('[data-rpfalta]').forEach(function (b) { b.onclick = function () { window.__grRpFalta = b.getAttribute('data-rpfalta'); grRenderReunionesPend(); }; });
+    var bp = document.getElementById('rp-procesar');
+    if (bp) bp.onclick = function () {
+      var i = (window.__grRpIdx || 0) % porEnviar.length; var r = porEnviar[i]; window.__grRpIdx = i + 1;
+      window.open('https://mikea.app.n8n.cloud/webhook/gr-postreunion?session_id=' + encodeURIComponent(r.session_id), '_blank', 'noopener');
+      var m = document.getElementById('rp-proc-msg'); if (m) m.textContent = 'Abrí ' + (i + 1) + ' de ' + porEnviar.length + ': ' + (r.titulo || 'Reunión') + '. Al terminar, vuelve y presiona otra vez para la siguiente.';
+      bp.textContent = i + 1 < porEnviar.length ? 'Siguiente (' + (i + 2) + ' de ' + porEnviar.length + ')' : 'Empezar de nuevo';
+    };
     var ba = document.getElementById('rp-act'); if (ba) ba.onclick = function () { ba.disabled = true; ba.textContent = 'Actualizando…'; window.__grReuProm = null; REU_DATA = null; renderPendientes(); };
     c.querySelectorAll('[data-rp-marca]').forEach(function (sel) {
       sel.addEventListener('change', function () {
