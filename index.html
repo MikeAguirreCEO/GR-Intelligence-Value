@@ -2,6 +2,57 @@
 <!DOCTYPE html>
 <html lang="es">
 <head><!-- build:20260701-141247 -->
+<script>
+/* 17-dic-2026 N04 (revisión de cierre vD): clave del tablero de GR, igual que IT Institute.
+   La primera vez se abre el enlace con clave (?t=); el navegador la recuerda y la manda en cada llamada a los procesos de GR.
+   Mientras el servidor no la exija, quien no la tenga ve un aviso para pegar su enlace; nada se bloquea. */
+(function () {
+  var K = 'gri_t_gr', BASE = 'https://mikea.app.n8n.cloud/webhook/gr-';
+  function leer() { try { return localStorage.getItem(K) || ''; } catch (e) { return ''; } }
+  function guardar(t) { try { localStorage.setItem(K, t); } catch (e) {} }
+  try {
+    var u = new URL(location.href), t = u.searchParams.get('t');
+    if (t) { guardar(t); u.searchParams.delete('t'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  } catch (e) {}
+  var f0 = window.__grFetch0 || window.fetch;
+  window.__grFetch0 = f0; // /gr/tablero escribe esta pagina con document.write: no se envuelve dos veces
+  window.fetch = function (i, o) {
+    try {
+      var url = typeof i === 'string' ? i : (i && i.url) || '';
+      var k = leer();
+      if (k && url.indexOf(BASE) === 0) {
+        var nu = url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + encodeURIComponent(k);
+        i = typeof i === 'string' ? nu : new Request(nu, i);
+      }
+    } catch (e) {}
+    return f0.call(this, i, o);
+  };
+  function aviso() {
+    if (leer() || document.getElementById('gr-clave')) return;
+    var d = document.createElement('div'); d.id = 'gr-clave';
+    d.setAttribute('style', 'background:#FEF3C7;color:#1F2937;padding:12px 16px;font:15px/1.4 -apple-system,Segoe UI,Arial,sans-serif;display:flex;gap:10px;flex-wrap:wrap;align-items:center;position:relative;z-index:9999');
+    d.innerHTML = '<b style="flex:1 1 260px">Para seguir usando el tablero, pega una sola vez tu enlace con clave. Pídelo a Mike si no lo tienes.</b>'
+      + '<input id="gr-clave-in" aria-label="Pega aquí tu enlace completo" placeholder="Pega aquí tu enlace completo" style="flex:1 1 260px;min-height:44px;font-size:15px;padding:0 10px;border:1px solid #D1D5DB;border-radius:8px">'
+      + '<button id="gr-clave-ok" style="min-height:44px;padding:0 18px;font-size:15px;font-weight:700;border:0;border-radius:8px;background:#111827;color:#fff;cursor:pointer">Entrar</button>'
+      + '<span id="gr-clave-msg" style="flex-basis:100%;font-size:14px"></span>';
+    document.body.insertBefore(d, document.body.firstChild);
+    function ok() {
+      var v = document.getElementById('gr-clave-in').value.trim(), m = document.getElementById('gr-clave-msg'), t = '';
+      try { t = new URL(v).searchParams.get('t') || ''; } catch (e) { t = /^[A-Za-z0-9]{16,}$/.test(v) ? v : ''; }
+      if (!t) { m.textContent = 'Ese texto no trae la clave. Pega el enlace completo que te mandaron.'; return; }
+      m.textContent = 'Revisando…';
+      f0('https://mikea.app.n8n.cloud/webhook/motor-tablero?c=GR&t=' + encodeURIComponent(t), { cache: 'no-store' })
+        .then(function (r) {
+          if (r.status === 200) { guardar(t); m.textContent = 'Listo. Este navegador ya la recuerda.'; setTimeout(function () { d.remove(); }, 1200); }
+          else m.textContent = 'Esa clave no es válida. Pide a Mike el enlace vigente.';
+        }).catch(function () { m.textContent = 'No hubo conexión. Intenta de nuevo.'; });
+    }
+    document.getElementById('gr-clave-ok').addEventListener('click', ok);
+    document.getElementById('gr-clave-in').addEventListener('keydown', function (e) { if (e.key === 'Enter') ok(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aviso); else aviso();
+})();
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
