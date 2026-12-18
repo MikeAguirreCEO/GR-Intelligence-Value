@@ -23,6 +23,11 @@
 .paso-b.on{outline:3px solid var(--prim);outline-offset:-1px}
 .reglas-l{display:grid;gap:8px}
 .regla-f{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+.cb-l{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cb-l li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+.cb-l li>div{flex:1;min-width:200px}
+.cb-q{display:block;color:var(--g);font-size:14px;margin-top:2px}
+.cb-v{display:block;font-size:14px;margin-top:2px;overflow-wrap:anywhere}
 .regla-c{font:700 14px var(--disp);white-space:nowrap;color:var(--g)}
 </style>
 </head>
@@ -49,6 +54,16 @@
   // La compania pedida en la liga (?c=, tambien unidades como itera_aws) manda sobre la de la ruta (/itera/portal).
   var pedida = (/[?&]c=([A-Za-z0-9_]+)/.exec(location.search) || [])[1] || (/^\/([a-z0-9]+)\/portal/.exec(location.pathname) || [])[1];
   var ses = function () { return P.sesion(LLAVE); };
+  // 18-dic-2026 P06: cada guardado manda el valor que la pagina vio al abrir (base) de los campos que toca. Si alguien lo cambio
+  // mientras, el motor no guarda y contesta «Alguien cambió esto mientras lo editabas». Al guardar, la base toma lo que quedo guardado.
+  var BASE_DE = { fases_guardar: ['plazos_etapa', 'etapas_probabilidad', 'plazos_prospeccion', 'criterios_etapa', 'pipeline_etapas_editables', 'prospeccion_cerradas_activas', 'pipeline_motivos_perdida'],
+    nombres_guardar: ['formato_nombre_oportunidad', 'campo_folio_oportunidad', 'prefijos_secuencia'], reunion_guardar: ['reunion_duracion_min', 'reunion_mencionar_duracion'],
+    productos_guardar: ['productos'], cursos_guardar: ['productos_cursos'] };
+  function guardarConBase(cuerpo) {
+    var vista = (estado.base || {})[cuerpo.tenant], claves = BASE_DE[cuerpo.accion] || [];
+    if (vista && claves.length) { var base = {}; claves.forEach(function (k) { base[k] = vista[k] == null ? '' : String(vista[k]); }); cuerpo = Object.assign({}, cuerpo, { base: base }); }
+    return P.api(cuerpo).then(function (x) { if (x && x.ok && x.valores && vista) Object.keys(x.valores).forEach(function (k) { vista[k] = x.valores[k]; }); return x; });
+  }
   function salir(motivo) { P.sesion(LLAVE, null); $('v-portal').hidden = true; $('v-entrar').hidden = false; $('m-entrar').textContent = motivo || ''; }
 
   P.google('gbtn', function (resp) {
@@ -74,7 +89,7 @@
       if (!Array.isArray(d.companias)) { avisoCarga(d.error); return; }
       if ($('aviso-carga')) $('aviso-carga').hidden = true;
       if (!d.companias.length) { salir('Tu cuenta no tiene una compañía asignada.'); return; }
-      estado.companias = d.companias; estado.rol = (d.usuario || {}).rol; estado.usuario = d.usuario || {};
+      estado.companias = d.companias; estado.base = {}; d.companias.forEach(function (x) { estado.base[x.tenant] = Object.assign({}, x.datos || {}); }); estado.rol = (d.usuario || {}).rol; estado.usuario = d.usuario || {};
       $('quien').textContent = d.usuario.nombre + ' · ' + d.usuario.email;
       $('v-entrar').hidden = true; $('v-portal').hidden = false;
       var t = estado.sel || (pedida && d.companias.some(function (c) { return c.tenant === pedida.toUpperCase(); }) ? pedida.toUpperCase() : d.companias[0].tenant);
@@ -92,8 +107,8 @@
   function abrir(u) { return /^https:\/\//.test(u || '') ? '<a href="' + h(u.split(/\s+/)[0]) + '" target="_blank" rel="noopener">Abrir</a>' : '—'; }
   function tarjeta(n, titulo, cuerpo, extra) { return '<div class="card"><div class="card-h"><h2><span class="num">' + n + '</span>' + h(titulo) + '</h2>' + (extra || '') + '</div>' + cuerpo + '</div>'; }
   function seccion(n, id, titulo, cuerpo, c, ejemplo) { return tarjeta(n, titulo, cuerpo + P.pedir(id, titulo, ejemplo) + P.solicitudes(c.solicitudes, titulo)); }
-  var PESTANAS = [['equipo', 'Equipo'], ['conexiones', 'Conexiones'], ['funciones', 'Funciones'], ['marca', 'Tu marca y tus correos'], ['fases', 'Fases del pipeline'], ['productos', 'Productos'], ['mejoras', 'Mejoras de mensajes'], ['proceso', 'Objetivos, reuniones y proceso']];
-  var pestana = (/^#(equipo|conexiones|funciones|marca|fases|productos|mejoras|proceso|reglas)(\?.*)?$/.exec(location.hash) || [])[1] || 'equipo';
+  var PESTANAS = [['equipo', 'Equipo'], ['conexiones', 'Conexiones'], ['funciones', 'Funciones'], ['marca', 'Tu marca y tus correos'], ['fases', 'Fases del pipeline'], ['productos', 'Productos'], ['mejoras', 'Mejoras de mensajes'], ['proceso', 'Objetivos, reuniones y proceso'], ['cambios', 'Cambios recientes']];
+  var pestana = (/^#(equipo|conexiones|funciones|marca|fases|productos|mejoras|proceso|reglas|cambios)(\?.*)?$/.exec(location.hash) || [])[1] || 'equipo';
   // Liga "Corregir este mensaje" de los correos: #mejoras?c=<datos del mensaje en base64url>. Se lee una vez y se limpia de la barra.
   var mensajeLiga = (function () {
     var m = /[?&]c=([A-Za-z0-9_-]+)/.exec(location.hash || ''); if (!m) return null;
@@ -107,7 +122,9 @@
     { n: 1, t: 'Tu equipo y tus conexiones', tabs: [['equipo', 'Equipo'], ['conexiones', 'Conexiones']] },
     { n: 2, t: 'Tu proceso de venta y tus reglas', tabs: [['fases', 'Fases del pipeline'], ['proceso', 'Objetivos, reuniones y proceso'], ['reglas', 'Tus reglas']] },
     { n: 3, t: 'Tus productos y tus mensajes', tabs: [['productos', 'Productos'], ['marca', 'Tu marca y tus correos'], ['mejoras', 'Mejoras de mensajes']] },
-    { n: 4, t: 'Qué hace el motor por ti', tabs: [['funciones', 'Funciones']] }];
+    { n: 4, t: 'Qué hace el motor por ti', tabs: [['funciones', 'Funciones']] },
+    // 18-dic-2026 P06: historial de cambios con deshacer (sin conteo de pendientes: es consulta).
+    { n: 5, t: 'Cambios recientes', tabs: [['cambios', 'Cambios recientes']], sinConteo: true }];
   function pasoDe(tab) { for (var i = 0; i < PASOS.length; i++) for (var j = 0; j < PASOS[i].tabs.length; j++) if (PASOS[i].tabs[j][0] === tab) return PASOS[i]; return PASOS[0]; }
   // Lo que le falta configurar a la compania, con datos que el portal ya tiene (sin llamadas nuevas).
   function faltantes(c) {
@@ -129,7 +146,7 @@
   var REGLAS = [
     ['R-001', 'Reunión con alguien de correo personal que no está en tu CRM', 'Se trata como reunión interna: no genera minuta de cliente ni pide oportunidad.'],
     ['R-002', 'Tareas de reuniones internas', 'Se guardan en una oportunidad interna de tu compañía.'],
-    ['R-003', 'Palabras del título que marcan una reunión como interna', 'Int, Interna, Interno, Internal (palabra completa). Tú puedes cambiarlas.'],
+    ['R-003', 'Palabras del título que marcan una reunión como interna', 'Una reunión es interna si su título trae una de estas palabras completas: Int, Interna, Internas, Interno, Internos o Internal. La lista se ajusta en la configuración de tu compañía.'],
     ['R-004', 'Motivo de pérdida', 'Al marcar una oportunidad como perdida, tu equipo escribe el motivo con sus palabras.'],
     ['R-005', 'A quién llegan los avisos de respuestas de prospectos', 'A la persona que lleva la prospección, con copia al líder del producto, al director y al dueño del buzón.'],
     ['R-006', 'Fases de prospección y de venta', 'Cada fase con su hito y su plazo; las ves y las cambias en «Fases del pipeline».'],
@@ -153,7 +170,7 @@
       + (falta.length ? '<ul class="falta-l">' + falta.map(function (x) { return '<li><span>' + h(x[1]) + '</span><button class="p" data-tab="' + x[0] + '">' + h(x[2]) + '</button></li>'; }).join('') + '</ul>' : '<p style="margin:0">Tu motor tiene lo básico. Revisa tus reglas en el paso 2 cuando quieras.</p>') + '</section>';
     html += '<nav class="pasos-n" aria-label="Pasos">' + PASOS.map(function (p) {
       var k = cuenta[p.n] || 0;
-      return '<button class="paso-b' + (p === actual ? ' on' : '') + '" data-tab="' + p.tabs[0][0] + '" aria-current="' + (p === actual ? 'step' : 'false') + '"><span class="num">' + p.n + '</span><span class="paso-t">' + h(p.t) + '</span><span class="chip ' + (k ? 'pendiente' : 'aplicado') + '">' + (k ? (k === 1 ? 'Falta 1' : 'Faltan ' + k) : 'Listo') + '</span></button>';
+      return '<button class="paso-b' + (p === actual ? ' on' : '') + '" data-tab="' + p.tabs[0][0] + '" aria-current="' + (p === actual ? 'step' : 'false') + '"><span class="num">' + p.n + '</span><span class="paso-t">' + h(p.t) + '</span>' + (p.sinConteo ? '' : '<span class="chip ' + (k ? 'pendiente' : 'aplicado') + '">' + (k ? (k === 1 ? 'Falta 1' : 'Faltan ' + k) : 'Listo') + '</span>') + '</button>';
     }).join('') + '</nav>';
     if (actual.tabs.length > 1) html += '<nav class="tabs" role="tablist">' + actual.tabs.map(function (p) { return '<button role="tab" class="tab' + (p[0] === pestana ? ' on' : '') + '" data-tab="' + p[0] + '" aria-selected="' + (p[0] === pestana) + '">' + p[1] + '</button>'; }).join('') + '</nav>';
     return html;
@@ -166,7 +183,7 @@
     document.title = 'Portal de ' + (d.marca_nombre || t);
     if (!PASOS_ON && pestana === 'reglas') pestana = 'proceso';
     var html = PASOS_ON ? navPasos(c) : '<nav class="tabs" role="tablist">' + PESTANAS.map(function (p) { return '<button role="tab" class="tab' + (p[0] === pestana ? ' on' : '') + '" data-tab="' + p[0] + '" aria-selected="' + (p[0] === pestana) + '">' + p[1] + '</button>'; }).join('') + '</nav>';
-    html += '<div id="contenido">' + ({ equipo: equipo, conexiones: conexiones, funciones: funciones, marca: marca, fases: fases, productos: productos, mejoras: mejoras, proceso: proceso, reglas: reglas }[pestana])(c) + '</div>';
+    html += '<div id="contenido">' + ({ equipo: equipo, conexiones: conexiones, funciones: funciones, marca: marca, fases: fases, productos: productos, mejoras: mejoras, proceso: proceso, reglas: reglas, cambios: cambios }[pestana])(c) + '</div>';
     $('panel').innerHTML = html;
     Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { pestana = b.getAttribute('data-tab'); try { history.replaceState(null, '', '#' + pestana); } catch (e) {} elegir(t); if (PASOS_ON && $('panel').scrollIntoView) $('panel').scrollIntoView({ block: 'start' }); }; });
     P.activarPedir(ses, t, cargar);
@@ -177,6 +194,7 @@
     if (pestana === 'productos') activarProductos(c);
     if (pestana === 'mejoras') activarMejoras(c);
     if (pestana === 'proceso') { activarNombres(c); activarReuniones(c); }
+    if (pestana === 'cambios') activarCambios(c);
     if (pestana === 'marca') {
       if ($('doc-completo')) $('doc-completo').onclick = function () { var b = this, m = b.nextElementSibling && b.nextElementSibling.classList.contains('doc-msg') ? b.nextElementSibling : null; if (m) m.className = 'msg doc-msg'; if (!m) { m = document.createElement('span'); m.className = 'msg doc-msg'; b.parentNode.insertBefore(m, b.nextSibling); } b.disabled = true; m.textContent = 'Abriendo...'; P.api({ accion: 'vitrina', sesion: ses(), tenant: t }).then(function (x) { b.disabled = false; if (x.html) { m.textContent = ''; P.abrirHtml(x.html); } else { m.className = 'msg doc-msg bad'; m.textContent = x.error || 'No se pudo abrir el documento. Intenta otra vez.'; } }); };
       cargarMuestras(c);
@@ -504,7 +522,7 @@
       if (hayCierresP) cuerpo.prospeccion_cierres_activos = cierresP;
       if (hayMotivos) cuerpo.motivos_activos = motivos;
       $('m-fases').textContent = 'Guardando...'; this.disabled = true; var btn = this;
-      P.api(cuerpo).then(function (x) {
+      guardarConBase(cuerpo).then(function (x) {
         btn.disabled = false;
         if (x._codigo === 401) { salir(x.error); return; }
         if (!x.ok) { $('m-fases').textContent = x.error || 'No se pudo guardar.'; return; }
@@ -815,7 +833,7 @@
       if (!e && !lista.some(function (x) { return x.a !== false; })) e = 'Debe quedar al menos un curso en uso.';
       if (e) { P.msg('m-cat', 'bad', e); return; }
       btn.disabled = true; P.msg('m-cat', '', 'Guardando...');
-      P.api({ accion: 'cursos_guardar', sesion: ses(), tenant: c.tenant, cursos: lista }).then(function (x) {
+      guardarConBase({ accion: 'cursos_guardar', sesion: ses(), tenant: c.tenant, cursos: lista }).then(function (x) {
         btn.disabled = false;
         if (x._codigo === 401) { salir(x.error); return; }
         if (!x.ok) { P.msg('m-cat', 'bad', x.error || 'No se pudo guardar.'); return; }
@@ -879,7 +897,7 @@
       });
       if (mal) { P.msg(msg, 'bad', mal); return; }
       P.msg(msg, '', 'Guardando...'); btn.disabled = true;
-      P.api({ accion: 'productos_guardar', sesion: ses(), tenant: c.tenant, productos: nuevos }).then(function (x) {
+      guardarConBase({ accion: 'productos_guardar', sesion: ses(), tenant: c.tenant, productos: nuevos }).then(function (x) {
         btn.disabled = false;
         if (x._codigo === 401) { salir(x.error); return; }
         if (!x.ok) { P.msg(msg, 'bad', x.error || 'No se pudo guardar.'); return; }
@@ -1024,7 +1042,7 @@
       if (!/\{empresa(_texto)?\}/.test(formato)) { $('m-nom').textContent = 'El nombre debe llevar la empresa: {empresa} o {empresa_texto}.'; return; }
       if (/\{folio\}/.test(formato) && !campo) { $('m-nom').textContent = 'Si usas {folio}, escribe el campo de ' + crmNom(c) + ' donde vive el folio.'; return; }
       $('m-nom').textContent = 'Guardando...'; this.disabled = true; var btn = this;
-      P.api({ accion: 'nombres_guardar', sesion: ses(), tenant: c.tenant, formato: formato, campo_folio: campo, prefijos: prefijos }).then(function (x) {
+      guardarConBase({ accion: 'nombres_guardar', sesion: ses(), tenant: c.tenant, formato: formato, campo_folio: campo, prefijos: prefijos }).then(function (x) {
         btn.disabled = false;
         if (x._codigo === 401) { salir(x.error); return; }
         if (!x.ok) { $('m-nom').textContent = x.error || 'No se pudo guardar.'; return; }
@@ -1056,7 +1074,7 @@
       if (!(Math.round(dur) === dur && dur >= 5 && dur <= 240)) { $('m-reu').textContent = 'La duración debe ser un número entero de 5 a 240 minutos.'; return; }
       if (!men) { $('m-reu').textContent = 'Elige si los mensajes pueden decir cuánto dura.'; return; }
       $('m-reu').textContent = 'Guardando...'; this.disabled = true; var btn = this;
-      P.api({ accion: 'reunion_guardar', sesion: ses(), tenant: c.tenant, duracion: dur, mencionar: men }).then(function (x) {
+      guardarConBase({ accion: 'reunion_guardar', sesion: ses(), tenant: c.tenant, duracion: dur, mencionar: men }).then(function (x) {
         btn.disabled = false;
         if (x._codigo === 401) { salir(x.error); return; }
         if (!x.ok) { $('m-reu').textContent = x.error || 'No se pudo guardar.'; return; }
@@ -1067,6 +1085,69 @@
   }
   function proceso(c) {
     return reuniones(c) + nombres(c) + tarjeta(11, 'Objetivos y proceso comercial', '<p class="vacio">Próximamente: aquí verás y ajustarás los objetivos que opera el motor y las etapas de tu proceso comercial.</p>' + P.pedir('proceso', 'Objetivos y proceso', 'Ej.: agrega una etapa de propuesta') + P.solicitudes(c.solicitudes, 'Objetivos y proceso'));
+  }
+  // 18-dic-2026 P06: Cambios recientes. Los últimos 20 cambios guardados de la compañía (quién, cuándo y qué) y, para quien
+  // administra, «Deshacer» del último cambio de cada dato (vuelve al valor anterior; el deshacer también queda en la lista).
+  // Se lee solo al abrir esta pestaña o al tocar Actualizar (sin refresco automático).
+  var NOMBRE_DATO = { plazos_etapa: 'Fases del pipeline: días máximos por fase', etapas_probabilidad: 'Fases del pipeline: probabilidad por fase',
+    plazos_prospeccion: 'Fases de prospección: tiempo máximo por fase', criterios_etapa: 'Fases: qué significa cada una y cuándo avanza',
+    pipeline_etapas_editables: 'Fases del pipeline: cierres habilitados', prospeccion_cerradas_activas: 'Fases de prospección: cierres habilitados',
+    pipeline_motivos_perdida: 'Motivos de pérdida', reunion_duracion_min: 'Duración de la reunión (minutos)', reunion_mencionar_duracion: '¿Los mensajes pueden decir cuánto dura?',
+    formato_nombre_oportunidad: 'Nombre de la oportunidad', campo_folio_oportunidad: 'Campo donde vive el folio', prefijos_secuencia: 'Prefijos de secuencia',
+    productos: 'Productos', productos_cursos: 'Catálogo de cursos y precios', familias_cta: 'Llamados a la acción', equipo_nombres: 'Nombres del equipo',
+    portal_usuarios: 'Equipo', portal_admins: 'Quién administra el portal', usuarios_max: 'Licencias', portal_nombre: 'Nombre del portal',
+    marca_nombre: 'Tu marca: nombre', marca_logo_url: 'Tu marca: logo', marca_color_primario: 'Tu marca: color principal', marca_color_oscuro: 'Tu marca: color oscuro',
+    marca_colores_secundarios: 'Tu marca: colores secundarios', marca_fuente_interna: 'Tu marca: letra', marca_pie: 'Tu marca: pie de los correos',
+    marca_remitente_interno: 'Tu marca: remitente de los avisos', marca_prefijo_asunto: 'Tu marca: inicio del asunto', marca_estilos: 'Diseño de los correos',
+    sitio_web: 'Sitio web', aviso_fallas_correos: 'A quién llegan los avisos de fallas', llaves_avisar_a: 'A quién avisar de las conexiones' };
+  function nombreDato(k) { return NOMBRE_DATO[k] || (/_correos$/.test(k) ? 'A quién llegan los avisos' : 'Configuración de tu compañía'); }
+  function cuandoTxt(v) { var d = new Date(v || ''); if (isNaN(d)) return ''; try { return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return P.fecha(v); } }
+  function valorTxt(k, v) { v = String(v == null ? '' : v); if (k === 'reunion_mencionar_duracion') return v === 'si' ? 'Sí' : v === 'no' ? 'No' : 'Sin definir'; if (/^[\[{]/.test(v)) return ''; return v || 'Vacío'; }
+  var cambiosMsg = null;
+  function cambios(c) {
+    return tarjeta(12, 'Cambios recientes', '<p class="nota" style="margin:0 0 12px">Lo último que se guardó en el portal de tu compañía: quién, cuándo y qué. '
+      + ((c.info || {}).administra ? 'Si algo quedó mal, toca «Deshacer» y vuelve a como estaba.' : 'Solo quien administra el portal puede deshacer un cambio.') + '</p>'
+      + '<div class="acciones" style="margin:0 0 10px"><button class="s" id="cb-actualizar">Actualizar</button><span class="msg" id="m-cambios" role="status"></span></div>'
+      + '<div id="cb-lista"><p class="vacio">Leyendo los cambios…</p></div>', '');
+  }
+  function activarCambios(c) {
+    var adm = !!(c.info || {}).administra, nm = nombresDe(c);
+    var lista = function () { return $('cb-lista'); };
+    var pintar = function (xs) {
+      if (!lista() || estado.sel !== c.tenant) return;
+      if (!xs.length) { lista().innerHTML = '<p class="vacio">Todavía no hay cambios registrados. El historial empezó el 18 dic 2026: cuando alguien guarde algo en el portal, aparecerá aquí.</p>'; return; }
+      lista().innerHTML = '<ul class="cb-l">' + xs.map(function (x) {
+        var antes = valorTxt(x.clave, x.antes), despues = valorTxt(x.clave, x.despues), detalle = (!x.largo && antes && despues) ? '<span class="cb-v">' + h(antes) + ' → ' + h(despues) + '</span>' : '';
+        var quien = x.quien ? (nm[String(x.quien).toLowerCase()] || x.quien) : 'Great Revenue';
+        var accion = adm ? (x.puede_deshacer ? '<button class="s" data-deshacer="' + h(x.id) + '" data-que="' + h(nombreDato(x.clave)) + '" data-cuando="' + h(cuandoTxt(x.cuando)) + '">Deshacer</button>' : '<span class="vacio">Cambió después</span>') : '';
+        return '<li><div><b>' + h(nombreDato(x.clave)) + '</b><span class="cb-q">' + h(cuandoTxt(x.cuando)) + ' · ' + h(quien) + '</span>' + detalle + '</div>' + accion + '</li>';
+      }).join('') + '</ul>';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-deshacer]'), function (b) {
+        b.onclick = function () {
+          var que = b.getAttribute('data-que');
+          if (!window.confirm('¿Deshacer el cambio de «' + que + '» del ' + b.getAttribute('data-cuando') + '?\n\nEse dato vuelve a quedar como estaba antes de ese cambio.')) return;
+          b.disabled = true; b.textContent = 'Deshaciendo…'; P.msg('m-cambios', '', 'Deshaciendo…');
+          P.api({ accion: 'deshacer', sesion: ses(), tenant: c.tenant, id: b.getAttribute('data-deshacer') }).then(function (x) {
+            if (x._codigo === 401) { salir(x.error); return; }
+            if (!x.ok) { b.disabled = false; b.textContent = 'Deshacer'; P.msg('m-cambios', 'bad', x.error || 'No se pudo deshacer. Intenta otra vez.'); return; }
+            cambiosMsg = 'Listo: «' + que + '» volvió a como estaba.';
+            cargar();
+          });
+        };
+      });
+    };
+    var leer = function () {
+      var bt = $('cb-actualizar'); if (bt) bt.disabled = true;
+      P.api({ accion: 'historial', sesion: ses(), tenant: c.tenant }).then(function (x) {
+        if ($('cb-actualizar')) $('cb-actualizar').disabled = false;
+        if (x._codigo === 401) { salir(x.error); return; }
+        if (!x.ok) { if (lista()) lista().innerHTML = '<p class="msg bad">' + h(x.error || 'No se pudieron leer los cambios.') + '</p>'; return; }
+        pintar(x.cambios || []);
+        if (cambiosMsg) { P.msg('m-cambios', 'ok', cambiosMsg); cambiosMsg = null; }
+      });
+    };
+    $('cb-actualizar').onclick = function () { P.msg('m-cambios', '', ''); if (lista()) lista().innerHTML = '<p class="vacio">Leyendo los cambios…</p>'; leer(); };
+    leer();
   }
   function cargarMuestras(c) {
     var poner = function (actuales) {
