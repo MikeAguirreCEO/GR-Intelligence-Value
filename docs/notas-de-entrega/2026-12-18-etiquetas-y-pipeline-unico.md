@@ -49,7 +49,7 @@ Aprobado por Mike en la revisión con casillas «GR_Propuesta_Etiquetas_y_Pipeli
   - definir monto;
   - definir fecha de cierre.
 
-  Para conservarlas, hay que cambiar ese filtro a `s.prioridad >= 5 && s.prioridad <= 8`. Lo decide Mike.
+  **Resuelto (Mike: «Sí, consérvalas»).** El filtro pasó a `s.prioridad >= 5 && s.prioridad <= 8`, publicado en la versión `cdcfe3cd-598c-4dfb-af13-41900d9db486`. El borrador se comparó carácter por carácter con el código previsto antes de publicar. Con el catálogo actual el resultado es idéntico, y cuando Atracción pase a Prospección conserva las tres alertas.
 
 ## Aviso para la línea base
 
