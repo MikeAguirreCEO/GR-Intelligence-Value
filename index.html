@@ -416,6 +416,16 @@ body {
   font-weight: 600;
 }
 .chip:hover { color: var(--text); }
+/* 17dic2026 (Mike): submenú de Pendientes y vista Reuniones pendientes; botones de 40 px y letra de 14 px. */
+.gr-subtabs { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
+.gr-subtab { min-height:40px; padding:8px 18px; font-size:14px; font-weight:600; border-radius:20px; border:1px solid var(--border); background:var(--bg-3); color:var(--text-dim); cursor:pointer; }
+.gr-subtab.active { background:linear-gradient(135deg, var(--purple), var(--pink)); color:#fff; border-color:transparent; }
+.gr-subtab .n { display:inline-block; margin-left:6px; padding:0 7px; border-radius:10px; background:rgba(0,0,0,.25); font-size:12px; }
+.rp-chip { min-height:40px; font-size:14px; padding:8px 14px; border-radius:20px; }
+.rp-btn { min-height:40px; padding:8px 14px; font-size:14px; border-radius:8px; border:1px solid var(--border); background:var(--bg-3); color:var(--text); cursor:pointer; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; }
+.rp-tbl td, .rp-tbl th { font-size:14px; vertical-align:top; }
+.rp-ok { color:#62D175; } .rp-no { color:#FFCD00; font-weight:600; } .rp-na { color:#6B7280; }
+@media (max-width: 600px) { .rp-tbl .rp-hide-m { display:none; } }
 .chip.active {
   background: linear-gradient(135deg, var(--purple), var(--pink));
   color: white;
@@ -1027,6 +1037,10 @@ var GR_AYUDA_FIJA={
     'pendientes.col.stage':'Etapa de las oportunidades ligadas a la tarea por el nombre del cliente.',
     'pendientes.col.fecha':'Día en que vence la tarea (en Cerradas, el día en que se cerró).',
     'pendientes.reuniones':'Reuniones del calendario con invitados de fuera que piden una acción: no tienen grabación, o están grabadas y les falta el correo de siguientes pasos o la minuta. Sale de la bitácora de reuniones del motor.',
+    'pendientes.vista':'Tareas: los pendientes de HubSpot por persona. Reuniones pendientes: las reuniones con gente de fuera a las que les falta algo (grabación, correo de siguientes pasos, minuta o la nota en HubSpot), para revisarlas en el Sync de seguimientos.',
+    'reupend.periodo':'Qué reuniones se ven según su fecha. «Este mes» es el mes en curso; «Últimos 7 días» sirve para el Sync del viernes.',
+    'reupend.falta':'Filtra por lo que le falta a la reunión. El número es cuántas reuniones lo tienen pendiente con el periodo elegido.',
+    'reupend.nota':'Dónde quedaron la Nota B y el coaching en HubSpot: en la oportunidad (lo correcto), solo en la empresa o el contacto (falta elegir la oportunidad) o en ningún lado.',
     'pendientes.reu.falta':'Filtra por lo que le falta a la reunión: grabación, correo de siguientes pasos o minuta. El número es cuántas reuniones lo tienen pendiente.',
     // Alertas
     'alertas.vista':'Vender: alertas para avanzar o reactivar oportunidades (Cerrar y ReActivar). Arreglar: datos que hay que corregir en oportunidades, contactos, empresas y tareas de HubSpot.',
@@ -2777,6 +2791,79 @@ function grReuPorCerrar(todas){
     return false;
   }).sort(function(a,b){ return String(b.fecha||'').localeCompare(String(a.fecha||'')); });
 }
+// ===== 17dic2026 (Mike): Reuniones pendientes — todas las reuniones con gente de fuera y lo que les falta =====
+// Falta: grabación (sin transcript), siguientes pasos (correo al cliente), minuta, nota en HubSpot (Nota B y coaching).
+// Sale de la bitácora (gr-bitacora), que ya trae si la nota quedó en HubSpot. Sin refresco automático: botón Actualizar.
+function grReuFalta(r) {
+  if (r.cerrado_por) return [];
+  if (r.estado === 'Sin grabacion') return ['grabacion'];
+  if (r.estado === 'Pendiente') return ['proceso'];
+  if (r.estado !== 'Analizada') return [];
+  return [!r.correo ? 'pasos' : '', !r.minuta ? 'minuta' : '', (!r.nota_crm || r.nota_crm !== 'oportunidad') ? 'nota' : ''].filter(Boolean);
+}
+function grReuPend(todas, per) {
+  var hoy = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10);
+  var mes = hoy.slice(0, 7);
+  var hace = function (d) { return new Date(Date.now() - 6 * 3600000 - d * 864e5).toISOString().slice(0, 10); };
+  return (todas || []).filter(function (r) {
+    if (!String(r.externos || '').trim() || !r.fecha || r.fecha > hoy) return false;
+    if (r.estado === 'No aplica' || r.estado === 'Interna') return false;
+    if (per === 'mes') return r.fecha.slice(0, 7) === mes;
+    if (per === 'u7') return r.fecha >= hace(7);
+    if (per === 'u30') return r.fecha >= hace(30);
+    if (per === 'mesant') { var d = new Date(mes + '-01T12:00:00'); d.setMonth(d.getMonth() - 1); return r.fecha.slice(0, 7) === d.toISOString().slice(0, 7); }
+    return true;
+  }).sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); });
+}
+function grRenderReunionesPend() {
+  var box = document.getElementById('p-pendientes'); if (!box) return;
+  box.innerHTML = '<div class="section" id="rp-cuerpo"><div style="font-size:14px;color:var(--text-dim);">Cargando reuniones…</div></div>';
+  grReuCargar().then(function (todas) {
+    var c = document.getElementById('rp-cuerpo'); if (!c) return;
+    if (!todas) { c.innerHTML = '<div class="empty" style="font-size:14px;">No se pudo leer la bitácora de reuniones. <button class="rp-btn" id="rp-reint">Reintentar</button></div>'; var b0 = document.getElementById('rp-reint'); if (b0) b0.onclick = function () { window.__grReuProm = null; REU_DATA = null; grRenderReunionesPend(); grPendBarra(); }; return; }
+    var per = window.__grRpPer || 'mes', fsel = window.__grRpFalta || 'pend';
+    var base = grReuPend(todas, per);
+    var PER = [['mes', 'Este mes'], ['u7', 'Últimos 7 días'], ['u30', 'Últimos 30 días'], ['mesant', 'Mes pasado'], ['todo', 'Todo']];
+    var FO = [['pend', 'Con algo pendiente'], ['grabacion', 'Sin grabación'], ['pasos', 'Sin siguientes pasos'], ['minuta', 'Sin minuta'], ['nota', 'Sin nota en la oportunidad'], ['proceso', 'En proceso'], ['todas', 'Todas']];
+    var cuenta = function (k) { return k === 'todas' ? base.length : base.filter(function (r) { var f = grReuFalta(r); return k === 'pend' ? f.length > 0 : f.indexOf(k) >= 0; }).length; };
+    var rs = base.filter(function (r) { var f = grReuFalta(r); return fsel === 'todas' ? true : fsel === 'pend' ? f.length > 0 : f.indexOf(fsel) >= 0; });
+    var h = '<div class="section-title" style="font-size:16px;">Reuniones pendientes ' + grI('pendientes.reuniones') + ' <span class="section-count">' + rs.length + '</span>'
+      + ' <button class="rp-btn" id="rp-act" style="margin-left:auto;">Actualizar</button></div>'
+      + '<div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">Reuniones con gente de fuera y lo que les falta. Ábrela para enviar lo pendiente o márcala si no aplica.</div>'
+      + '<div class="filters"><span class="filter-label">Periodo ' + grI('reupend.periodo') + '</span>' + PER.map(function (o) { return '<button class="chip rp-chip ' + (per === o[0] ? 'active' : '') + '" data-rpper="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>'
+      + '<div class="filters"><span class="filter-label">Falta ' + grI('reupend.falta') + '</span>' + FO.map(function (o) { return '<button class="chip rp-chip ' + (fsel === o[0] ? 'active' : '') + '" data-rpfalta="' + o[0] + '">' + o[1] + ' ' + cuenta(o[0]) + '</button>'; }).join('') + '</div>';
+    if (!rs.length) {
+      h += '<div class="empty" style="font-size:14px;">' + (fsel === 'pend' ? 'Todas las reuniones de este periodo están completas.' : 'No hay reuniones con ese filtro en este periodo.') + ' Prueba otro periodo o el filtro «Todas».</div>';
+    } else {
+      var marca = function (ok, na) { return na ? '<span class="rp-na">—</span>' : (ok ? '<span class="rp-ok">✓</span>' : '<span class="rp-no">Falta</span>'); };
+      var notaTxt = function (r) { if (r.estado !== 'Analizada') return '<span class="rp-na">—</span>'; if (r.nota_crm === 'oportunidad') return r.nota_deal ? '<a class="rp-ok" target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/49671716/record/0-3/' + encodeURIComponent(r.nota_deal) + '">Oportunidad</a>' : '<span class="rp-ok">Oportunidad</span>'; if (r.nota_crm) return '<span class="rp-no">Solo ' + (r.nota_crm === 'empresa' ? 'empresa' : 'contacto') + '</span>'; return '<span class="rp-no">Falta</span>'; };
+      h += '<div style="overflow-x:auto;"><table class="tbl rp-tbl"><thead><tr><th>Día</th><th>Reunión</th><th class="rp-hide-m">Quién</th><th>Grabación</th><th>Siguientes pasos</th><th>Minuta</th><th>Nota en HubSpot ' + grI('reupend.nota') + '</th><th>Acción</th></tr></thead><tbody>';
+      rs.forEach(function (r) {
+        var sg = r.estado !== 'Analizada';
+        var resp = String(r.responsable || '').split('@')[0].replace(/\./g, ' ');
+        var acc = r.session_id && r.estado === 'Analizada' ? '<a class="rp-btn" target="_blank" rel="noopener" href="https://mikea.app.n8n.cloud/webhook/gr-postreunion?session_id=' + encodeURIComponent(r.session_id) + '">Abrir y enviar</a>' : '';
+        acc += (grReuFalta(r).length ? '<select class="rp-btn" data-rp-marca="' + reuEsc(r.clave) + '" aria-label="Marcar la reunión" style="margin-top:6px;"><option value="">Marcar…</option>' + REU_MANUALES.map(function (e) { return '<option value="' + e + '">' + e + '</option>'; }).join('') + '</select>' : '');
+        h += '<tr><td style="white-space:nowrap;color:#9ca3af;">' + reuDia(r.fecha) + '</td><td>' + grEsc(r.titulo || 'Reunión') + (r.cliente ? '<div style="font-size:12px;color:#9ca3af;">' + grEsc(r.cliente) + '</div>' : '') + '</td><td class="rp-hide-m" style="color:#9ca3af;text-transform:capitalize;">' + grEsc(resp) + '</td>'
+          + '<td>' + (r.cerrado_por ? reuBadge(r.estado, r.dias, r.cerrado_por) : (r.estado === 'Sin grabacion' ? '<span class="rp-no">Falta</span>' : r.estado === 'Pendiente' ? '<span class="rp-na">En proceso</span>' : '<span class="rp-ok">✓</span>')) + '</td>'
+          + '<td>' + marca(r.correo, sg) + '</td><td>' + marca(r.minuta, sg) + '</td><td>' + notaTxt(r) + '</td><td>' + acc + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += '<div style="margin-top:12px;font-size:12px;color:var(--text-mute);">Fuente: bitácora de reuniones del motor y sesiones post-reunión. Se actualiza con el botón Actualizar.</div>';
+    c.innerHTML = h;
+    c.querySelectorAll('[data-rpper]').forEach(function (b) { b.onclick = function () { window.__grRpPer = b.getAttribute('data-rpper'); grRenderReunionesPend(); }; });
+    c.querySelectorAll('[data-rpfalta]').forEach(function (b) { b.onclick = function () { window.__grRpFalta = b.getAttribute('data-rpfalta'); grRenderReunionesPend(); }; });
+    var ba = document.getElementById('rp-act'); if (ba) ba.onclick = function () { ba.disabled = true; ba.textContent = 'Actualizando…'; window.__grReuProm = null; REU_DATA = null; renderPendientes(); };
+    c.querySelectorAll('[data-rp-marca]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        if (!sel.value) return; sel.disabled = true;
+        fetch(BITACORA_CERRAR_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: sel.getAttribute('data-rp-marca'), estado: sel.value, quien: 'dashboard' }) })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); window.__grReuProm = null; REU_DATA = null; renderPendientes(); })
+          .catch(function () { sel.disabled = false; sel.value = ''; alert('No se pudo marcar la reunión. Intenta de nuevo.'); });
+      });
+    });
+  });
+}
 function grPintarReuPendientes(){
   var box=document.getElementById('pend-reuniones'); if(!box) return;
   grReuCargar().then(function(todas){
@@ -3584,7 +3671,23 @@ function grPendBotones(t){
     +ficha+'</div>';
 }
 // --- PENDIENTES ---
+// 17dic2026 (Mike): Pendientes tiene dos vistas: Tareas y Reuniones pendientes (para el Sync de seguimientos de los viernes).
 function renderPendientes() {
+  if (window.__grPendVista === 'reuniones') grRenderReunionesPend(); else renderPendientesTareas();
+  grPendBarra();
+}
+function grPendBarra() {
+  var box = document.getElementById('p-pendientes'); if (!box) return;
+  var v = window.__grPendVista === 'reuniones' ? 'reuniones' : 'tareas';
+  var bar = document.createElement('div'); bar.className = 'gr-subtabs'; bar.setAttribute('role', 'tablist');
+  bar.innerHTML = '<button class="gr-subtab' + (v === 'tareas' ? ' active' : '') + '" role="tab" aria-selected="' + (v === 'tareas') + '" data-pendvista="tareas">Tareas</button>'
+    + '<button class="gr-subtab' + (v === 'reuniones' ? ' active' : '') + '" role="tab" aria-selected="' + (v === 'reuniones') + '" data-pendvista="reuniones">Reuniones pendientes<span class="n" id="rp-n-tab">·</span></button>'
+    + grI('pendientes.vista');
+  box.insertBefore(bar, box.firstChild);
+  bar.querySelectorAll('[data-pendvista]').forEach(function (b) { b.addEventListener('click', function () { window.__grPendVista = b.getAttribute('data-pendvista'); renderPendientes(); window.scrollTo(0, 0); }); });
+  grReuCargar().then(function (todas) { var el = document.getElementById('rp-n-tab'); if (!el) return; el.textContent = todas ? grReuPend(todas, 'mes').filter(function (r) { return grReuFalta(r).length; }).length : '!'; });
+}
+function renderPendientesTareas() {
   if (!TASKS || !TASKS.tareas) {
     $('#p-pendientes').innerHTML = `
       <div class="section">
@@ -3765,9 +3868,7 @@ function renderPendientes() {
   </div>`;
   html += `</div>`;
 
-  html += `<div class="section" id="pend-reuniones" style="margin-top:14px;"><div style="font-size:12px;color:var(--text-dim);">Cargando reuniones…</div></div>`;
   $('#p-pendientes').innerHTML = html;
-  grPintarReuPendientes();
 
   $$('[data-pendfilter]').forEach(btn => {
     btn.addEventListener('click', () => {
