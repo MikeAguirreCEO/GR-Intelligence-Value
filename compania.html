@@ -138,9 +138,12 @@
     ['R-010', 'Conexión con tu CRM', 'Tú decides: un usuario por vendedor o una conexión general.'],
     ['R-011', 'Partners y fabricantes que asisten a tus reuniones', 'Si trabajas con ellos, llevas su directorio; su presencia no vuelve la reunión una reunión con cliente.'],
     ['R-012', 'Secciones del portal', 'Bot de WhatsApp, voz de la marca y documentos aparecen solo si tu compañía los usa.'],
-    ['R-013', 'Qué se guarda en tu CRM después de una reunión', 'Solas se guardan la Nota B y el coaching; correo, WhatsApp, cita y minuta al partner, solo cuando se envían.']];
+    ['R-013', 'Qué se guarda en tu CRM después de una reunión', 'Solas se guardan la Nota B y el coaching; correo, WhatsApp, cita y minuta al partner, solo cuando se envían.'],
+    ['M01', 'Reunión con cliente en la que nadie habló (nota de Gemini vacía)', 'Cuenta como reunión sin grabación: el motor pregunta si se hizo.']];
+  // 18-dic-2026: la respuesta de cada compania a cada regla viene de su configuracion (reglas_respuestas, solo lectura).
   function reglas(c) {
-    var filas = REGLAS.map(function (r) { return '<div class="regla-f"><span class="regla-c">' + r[0] + '</span><div><b>' + h(r[1]) + '</b><p style="margin:4px 0 0">' + h(r[2]) + '</p></div></div>'; }).join('');
+    var resp = {}; try { resp = JSON.parse(((c.datos || {}).reglas_respuestas) || '{}') || {}; } catch (e) { resp = {}; }
+    var filas = REGLAS.map(function (r) { var tu = resp[r[0]]; return '<div class="regla-f"><span class="regla-c">' + r[0] + '</span><div><b>' + h(r[1]) + '</b>' + (tu ? '<p style="margin:4px 0 0"><b>En tu compañía:</b> ' + h(tu) + '</p><p style="margin:2px 0 0;color:var(--g);font-size:14px">Regla general: ' + h(r[2]) + '</p>' : '<p style="margin:4px 0 0">' + h(r[2]) + '</p>') + '</div></div>'; }).join('');
     return seccion(2, 'reglas', 'Tus reglas', '<p class="nota" style="margin:0 0 12px">Así trabaja hoy el motor con tu compañía. Si alguna no te queda, escribe abajo qué quieres y Great Revenue la ajusta.</p><div class="reglas-l">' + filas + '</div>', c, 'Ej.: en R-009, los posibles clientes sin dueño que los reciba Ana');
   }
   function navPasos(c) {
