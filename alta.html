@@ -117,6 +117,30 @@
   }
   // En celular la lista de companias queda arriba: llevar la vista al inicio del panel, no al de la pagina.
   function irAlPanel() { var p = $('panel'); if (!p) return; var y = p.getBoundingClientRect().top + window.pageYOffset - 10; window.scrollTo(0, MOTOR_SOLO ? 0 : Math.max(0, y)); }
+  // 17-dic-2026 N06 (revision de cierre vD): lista maestra de reglas del motor. Fuente: Motor-REA-Base, docs/reglas_de_negocio_aprobadas_vG.md.
+  // «Cuestionario» = la respuesta cambia por compania y se le pregunta al darla de alta; el resto aplica igual a todas.
+  // El portal de cada compania las muestra en el paso 2 («Tus reglas»); si una compania pide cambiarla, llega como pedido.
+  var REGLAS_M = [
+    ['R-001', 'Reunión cuyo único externo usa correo personal y no está en el CRM', 'Se trata como interna: sin minuta de cliente ni oportunidad', false],
+    ['R-002', 'Tareas de reuniones internas', 'Se guardan en una oportunidad interna por compañía o área', false],
+    ['R-003', 'Palabras del título que marcan una reunión como interna', 'Int, Interna, Interno, Internal (palabra completa); cada compañía las cambia', true],
+    ['R-004', 'Motivo de pérdida', 'Se escribe a mano; los tableros lo cuentan como «Escrito a mano»', false],
+    ['R-005', 'A quién llegan los avisos de respuestas y de Open+3', 'A quien lleva la prospección, con copia al líder de la línea, al director y al dueño del buzón', true],
+    ['R-006', 'Fases de prospección y de venta, con hito y plazo', 'Cada compañía define las suyas', true],
+    ['R-007', 'Cómo se mueven las fases solas', 'Solo avanzan con el hito y nunca regresan; cierres y retrocesos, una persona', false],
+    ['R-008', 'Fases de una unidad que comparte CRM con su compañía', 'Hereda las fases de su compañía hasta confirmar las suyas', true],
+    ['R-009', 'A quién se asigna un posible cliente sin dueño', 'Sin respuesta fija: se pregunta', true],
+    ['R-010', 'Conexión con el CRM: por vendedor o general', 'Sin respuesta fija: se pregunta', true],
+    ['R-011', 'Directorio de partners y fabricantes', 'Cada compañía lleva el suyo; un partner no vuelve la reunión una reunión con cliente', true],
+    ['R-012', 'Secciones del portal (bot de WhatsApp, voz de la marca, documentos)', 'Aparecen solo si la compañía las usa (clave portal_secciones)', true],
+    ['R-013', 'Qué se guarda en el CRM después de una reunión', 'Solas: Nota B y coaching; lo demás solo al enviarse', false]];
+  function reglasMaestras() {
+    var n = REGLAS_M.filter(function (r) { return r[3]; }).length;
+    return '<div class="mf-box"><h2>Reglas del motor</h2><p class="mf-sub" style="margin:0">Lista maestra (reglas de negocio vG). ' + n + ' se preguntan a cada compañía al darla de alta; las demás aplican igual a todas. Cada compañía las ve en su portal, paso 2 «Tus reglas», y pide ahí si quiere otra cosa.</p>'
+      + '<div style="display:grid;gap:8px;margin-top:12px">' + REGLAS_M.map(function (r) {
+        return '<div style="border:1px solid #e3e3e0;border-radius:10px;padding:10px 12px;font-size:15px;display:flex;gap:12px;align-items:flex-start"><b style="white-space:nowrap">' + r[0] + '</b><div style="flex:1"><b>' + h(r[1]) + '</b><p style="margin:4px 0 0">' + h(r[2]) + '</p></div><span class="chip ' + (r[3] ? 'pendiente' : 'aplicado') + '" style="white-space:nowrap">' + (r[3] ? 'Se pregunta' : 'Igual para todas') + '</span></div>';
+      }).join('') + '</div></div>';
+  }
   function pintarMotor() {
     var d = MA.datos, cs = d.companias || [], ped = d.pedidos || [], au = d.auditoria || {};
     var pendientes = ped.filter(MP.abierto), conDudas = ped.filter(MP.tocaContestar);
@@ -134,7 +158,7 @@
     if (bp && bp.cia && !MA.ocultarBp) avisoBp += '<div class="mp-aviso" data-mp-borrador-aviso><span><b>Tienes un pedido sin enviar:</b> ' + h(bp.etiqueta || 'pedido') + ' para ' + h(bp.nombre || nombreDe(bp.cia)) + '. ' + (sinAbrir ? 'Ya no se puede enviar así; copia lo que te sirva y descártalo.' : 'Quedó lleno cuando venció tu sesión.') + escrito + '</span><span style="display:flex;gap:8px;flex-wrap:wrap">' + (sinAbrir ? '' : '<button class="mf-btn p" data-ma-bp-abrir>Abrir</button>') + '<button class="mf-btn" data-ma-bp-quitar>Descartar</button></span></div>';
     var html;
     var barraSup = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
-      + (MA.cia ? '<button class="mf-volver" id="ma-volver">← Todas las compañías</button>' : '<div class="mf-tabs"><button data-ma-vista="tarjetas" class="' + (MA.vista === 'tarjetas' ? 'on' : '') + '">Por compañía</button><button data-ma-vista="tabla" class="' + (MA.vista === 'tabla' ? 'on' : '') + '">Comparar todas</button><button data-ma-vista="cambios" class="' + (MA.vista === 'cambios' ? 'on' : '') + '">Cambios</button><button data-ma-vista="pedidos" class="' + (MA.vista === 'pedidos' ? 'on' : '') + '">Pedidos' + (pendientes.length ? ' (' + pendientes.length + ')' : '') + '</button></div>')
+      + (MA.cia ? '<button class="mf-volver" id="ma-volver">← Todas las compañías</button>' : '<div class="mf-tabs"><button data-ma-vista="tarjetas" class="' + (MA.vista === 'tarjetas' ? 'on' : '') + '">Por compañía</button><button data-ma-vista="tabla" class="' + (MA.vista === 'tabla' ? 'on' : '') + '">Comparar todas</button><button data-ma-vista="cambios" class="' + (MA.vista === 'cambios' ? 'on' : '') + '">Cambios</button><button data-ma-vista="pedidos" class="' + (MA.vista === 'pedidos' ? 'on' : '') + '">Pedidos' + (pendientes.length ? ' (' + pendientes.length + ')' : '') + '</button><button data-ma-vista="reglas" class="' + (MA.vista === 'reglas' ? 'on' : '') + '">Reglas</button></div>')
       + '<button class="mf-btn" id="ma-actualizar">Actualizar</button></div>' + avisoBp + aviso;
     if (MA.cia) {
       var c = cs.filter(function (x) { return x.tenant === MA.cia; })[0];
@@ -145,6 +169,8 @@
       html = barraSup + '<div class="mf-box"><h2>Comparar todas</h2><p class="mf-sub" style="margin:0">Cada punto es el estado de una función en una compañía. Toca el nombre de una compañía para abrirla.</p>' + MF.matriz(cs) + '</div>';
     } else if (MA.vista === 'cambios') {
       html = barraSup + MF.cambios(d.cambios, cs, MA.dias || 7);
+    } else if (MA.vista === 'reglas') {
+      html = barraSup + reglasMaestras();
     } else if (MA.vista === 'pedidos') {
       html = barraSup + '<div class="mf-box"><h2>Pedidos</h2><p class="mf-sub" style="margin:0">Cada pedido pasa por: lo pides con sus respuestas, Great Revenue lo revisa, contestas sus dudas si las hay, se construye y queda hecho.</p>' + MP.lista({ pedidos: ped, nombreDe: nombreDe, cerradosTotal: d.pedidos_cerrados_total }) + '</div>';
     } else {
