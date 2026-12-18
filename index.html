@@ -21,8 +21,12 @@
       var url = typeof i === 'string' ? i : (i && i.url) || '';
       var k = leer();
       if (k && url.indexOf(BASE) === 0) {
+        // La clave va en el encabezado X-GR-Clave (la revisa n8n en cada webhook gr-*) y en ?t= (botones de tareas).
         var nu = url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + encodeURIComponent(k);
+        var hd = new Headers((o && o.headers) || (typeof i !== 'string' && i && i.headers) || undefined);
+        hd.set('X-GR-Clave', k);
         i = typeof i === 'string' ? nu : new Request(nu, i);
+        o = Object.assign({}, o || {}, { headers: hd });
       }
     } catch (e) {}
     var esGR = false; try { esGR = (typeof i === 'string' ? i : (i && i.url) || '').indexOf(BASE) === 0; } catch (e) {}
@@ -31,8 +35,11 @@
     return pr.then(function (r) {
       // El servidor rechazo la clave (403): se olvida la guardada y se pide el enlace vigente.
       if (r.status === 403) {
-        r.clone().json().then(function (j) {
-          if (j && j.error === 'clave') { try { localStorage.removeItem(K); } catch (e) {} aviso(); }
+        // 403 por la clave: {error:'clave'} de los botones de tareas o el rechazo del encabezado de n8n. Por responsable no se olvida.
+        r.clone().text().then(function (x) {
+          var j = null; try { j = JSON.parse(x); } catch (e) {}
+          if (j && j.error === 'responsable') return;
+          try { localStorage.removeItem(K); } catch (e) {} aviso();
         }).catch(function () {});
       }
       return r;
