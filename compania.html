@@ -13,6 +13,18 @@
 <script src="/portal_comun.js?v=20261130d"></script>
 <script src="/motor_funciones.js?v=20261217a"></script>
 <script src="/documentos.js?v=20261129b"></script>
+<style>
+.falta-l{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.falta-l li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+.falta-l button{min-height:44px}
+.pasos-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:16px 0}
+.paso-b{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;text-align:left;font:inherit;cursor:pointer}
+.paso-b .paso-t{flex:1;font:700 15px var(--disp)}
+.paso-b.on{outline:3px solid var(--prim);outline-offset:-1px}
+.reglas-l{display:grid;gap:8px}
+.regla-f{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+.regla-c{font:700 14px var(--disp);white-space:nowrap;color:var(--g)}
+</style>
 </head>
 <body>
 <div class="top"><span class="marca" id="logo"><b>Portal de tu compañía</b></span><span class="quien" id="quien">Entra con tu cuenta de Google</span></div>
@@ -81,23 +93,79 @@
   function tarjeta(n, titulo, cuerpo, extra) { return '<div class="card"><div class="card-h"><h2><span class="num">' + n + '</span>' + h(titulo) + '</h2>' + (extra || '') + '</div>' + cuerpo + '</div>'; }
   function seccion(n, id, titulo, cuerpo, c, ejemplo) { return tarjeta(n, titulo, cuerpo + P.pedir(id, titulo, ejemplo) + P.solicitudes(c.solicitudes, titulo)); }
   var PESTANAS = [['equipo', 'Equipo'], ['conexiones', 'Conexiones'], ['funciones', 'Funciones'], ['marca', 'Tu marca y tus correos'], ['fases', 'Fases del pipeline'], ['productos', 'Productos'], ['mejoras', 'Mejoras de mensajes'], ['proceso', 'Objetivos, reuniones y proceso']];
-  var pestana = (/^#(equipo|conexiones|funciones|marca|fases|productos|mejoras|proceso)(\?.*)?$/.exec(location.hash) || [])[1] || 'equipo';
+  var pestana = (/^#(equipo|conexiones|funciones|marca|fases|productos|mejoras|proceso|reglas)(\?.*)?$/.exec(location.hash) || [])[1] || 'equipo';
   // Liga "Corregir este mensaje" de los correos: #mejoras?c=<datos del mensaje en base64url>. Se lee una vez y se limpia de la barra.
   var mensajeLiga = (function () {
     var m = /[?&]c=([A-Za-z0-9_-]+)/.exec(location.hash || ''); if (!m) return null;
     try { var b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '='; return JSON.parse(decodeURIComponent(escape(atob(b64)))); } catch (e) { return null; }
   })();
   if (mensajeLiga) { try { history.replaceState(null, '', location.pathname + location.search + '#mejoras'); } catch (e) {} }
+  // 17-dic-2026 N06 (revision de cierre vD, Adelante de Mike): portal en 4 pasos. Mientras Mike no lo apruebe para todos,
+  // se ve solo con ?pasos=1 (se recuerda en esta pestana del navegador); sin eso siguen las 8 pestanas.
+  var PASOS_ON = (function () { try { if (/[?&]pasos=1\b/.test(location.search)) sessionStorage.setItem('portal_pasos', '1'); if (/[?&]pasos=0\b/.test(location.search)) sessionStorage.removeItem('portal_pasos'); return sessionStorage.getItem('portal_pasos') === '1'; } catch (e) { return false; } })();
+  var PASOS = [
+    { n: 1, t: 'Tu equipo y tus conexiones', tabs: [['equipo', 'Equipo'], ['conexiones', 'Conexiones']] },
+    { n: 2, t: 'Tu proceso de venta y tus reglas', tabs: [['fases', 'Fases del pipeline'], ['proceso', 'Objetivos, reuniones y proceso'], ['reglas', 'Tus reglas']] },
+    { n: 3, t: 'Tus productos y tus mensajes', tabs: [['productos', 'Productos'], ['marca', 'Tu marca y tus correos'], ['mejoras', 'Mejoras de mensajes']] },
+    { n: 4, t: 'Qué hace el motor por ti', tabs: [['funciones', 'Funciones']] }];
+  function pasoDe(tab) { for (var i = 0; i < PASOS.length; i++) for (var j = 0; j < PASOS[i].tabs.length; j++) if (PASOS[i].tabs[j][0] === tab) return PASOS[i]; return PASOS[0]; }
+  // Lo que le falta configurar a la compania, con datos que el portal ya tiene (sin llamadas nuevas).
+  function faltantes(c) {
+    var d = c.datos || {}, cx = c.conexiones || {}, f = [];
+    if (!cx.compartidas) {
+      var hs = /hubspot/i.test(String(d.crm || ''));
+      if (!((hs ? cx.hubspot : cx.zoho) || []).length) f.push(['conexiones', 'Conectar tu CRM (' + (hs ? 'HubSpot' : 'Zoho') + ')', 'Conectar']);
+      if (!(cx.amplemarket || []).length) f.push(['conexiones', 'Conectar Amplemarket', 'Conectar']);
+    }
+    var equipoTodo = P.correos(d.portal_admins).concat(P.correos(d.portal_usuarios)).map(function (x) { return x.toLowerCase(); });
+    equipoTodo = equipoTodo.filter(function (x, i) { return equipoTodo.indexOf(x) === i; });
+    var conG = {}; (cx.google || []).forEach(function (g) { var sv = g.servicios || {}; if (sv.correo && sv.calendario && sv.drive) conG[String(g.quien).toLowerCase()] = 1; });
+    var sinG = equipoTodo.filter(function (e) { return !conG[e]; }).length;
+    if (sinG) f.push(['equipo', sinG === 1 ? '1 persona sin conectar su Google completo' : sinG + ' personas sin conectar su Google completo', 'Ver equipo']);
+    return f;
+  }
+  // Reglas del motor que aplican a cada compania (lista maestra: Motor-REA-Base, reglas de negocio vG). Se leen aqui como
+  // «asi funciona hoy»; si la compania quiere otra cosa, lo pide desde el recuadro y Great Revenue lo ajusta en su configuracion.
+  var REGLAS = [
+    ['R-001', 'Reunión con alguien de correo personal que no está en tu CRM', 'Se trata como reunión interna: no genera minuta de cliente ni pide oportunidad.'],
+    ['R-002', 'Tareas de reuniones internas', 'Se guardan en una oportunidad interna de tu compañía.'],
+    ['R-003', 'Palabras del título que marcan una reunión como interna', 'Int, Interna, Interno, Internal (palabra completa). Tú puedes cambiarlas.'],
+    ['R-004', 'Motivo de pérdida', 'Al marcar una oportunidad como perdida, tu equipo escribe el motivo con sus palabras.'],
+    ['R-005', 'A quién llegan los avisos de respuestas de prospectos', 'A la persona que lleva la prospección, con copia al líder del producto, al director y al dueño del buzón.'],
+    ['R-006', 'Fases de prospección y de venta', 'Cada fase con su hito y su plazo; las ves y las cambias en «Fases del pipeline».'],
+    ['R-007', 'Cómo se mueven las fases solas', 'El motor solo avanza una fase cuando ve el hito y nunca la regresa; cierres y retrocesos los hace una persona.'],
+    ['R-009', 'A quién se asigna un posible cliente que llega sin dueño', 'Tú decides. Mientras no lo digas, se queda como está hoy.'],
+    ['R-010', 'Conexión con tu CRM', 'Tú decides: un usuario por vendedor o una conexión general.'],
+    ['R-011', 'Partners y fabricantes que asisten a tus reuniones', 'Si trabajas con ellos, llevas su directorio; su presencia no vuelve la reunión una reunión con cliente.'],
+    ['R-012', 'Secciones del portal', 'Bot de WhatsApp, voz de la marca y documentos aparecen solo si tu compañía los usa.'],
+    ['R-013', 'Qué se guarda en tu CRM después de una reunión', 'Solas se guardan la Nota B y el coaching; correo, WhatsApp, cita y minuta al partner, solo cuando se envían.']];
+  function reglas(c) {
+    var filas = REGLAS.map(function (r) { return '<div class="regla-f"><span class="regla-c">' + r[0] + '</span><div><b>' + h(r[1]) + '</b><p style="margin:4px 0 0">' + h(r[2]) + '</p></div></div>'; }).join('');
+    return seccion(2, 'reglas', 'Tus reglas', '<p class="nota" style="margin:0 0 12px">Así trabaja hoy el motor con tu compañía. Si alguna no te queda, escribe abajo qué quieres y Great Revenue la ajusta.</p><div class="reglas-l">' + filas + '</div>', c, 'Ej.: en R-009, los posibles clientes sin dueño que los reciba Ana');
+  }
+  function navPasos(c) {
+    var falta = faltantes(c), actual = pasoDe(pestana);
+    var cuenta = {}; falta.forEach(function (x) { var n = pasoDe(x[0]).n; cuenta[n] = (cuenta[n] || 0) + 1; });
+    var html = '<section class="card"><div class="card-h"><h2>Qué falta configurar</h2><span class="chip ' + (falta.length ? 'pendiente' : 'aplicado') + '">' + (falta.length ? falta.length + (falta.length === 1 ? ' pendiente' : ' pendientes') : 'Todo listo') + '</span></div>'
+      + (falta.length ? '<ul class="falta-l">' + falta.map(function (x) { return '<li><span>' + h(x[1]) + '</span><button class="p" data-tab="' + x[0] + '">' + h(x[2]) + '</button></li>'; }).join('') + '</ul>' : '<p style="margin:0">Tu motor tiene lo básico. Revisa tus reglas en el paso 2 cuando quieras.</p>') + '</section>';
+    html += '<nav class="pasos-n" aria-label="Pasos">' + PASOS.map(function (p) {
+      var k = cuenta[p.n] || 0;
+      return '<button class="paso-b' + (p === actual ? ' on' : '') + '" data-tab="' + p.tabs[0][0] + '" aria-current="' + (p === actual ? 'step' : 'false') + '"><span class="num">' + p.n + '</span><span class="paso-t">' + h(p.t) + '</span><span class="chip ' + (k ? 'pendiente' : 'aplicado') + '">' + (k ? (k === 1 ? 'Falta 1' : 'Faltan ' + k) : 'Listo') + '</span></button>';
+    }).join('') + '</nav>';
+    if (actual.tabs.length > 1) html += '<nav class="tabs" role="tablist">' + actual.tabs.map(function (p) { return '<button role="tab" class="tab' + (p[0] === pestana ? ' on' : '') + '" data-tab="' + p[0] + '" aria-selected="' + (p[0] === pestana) + '">' + p[1] + '</button>'; }).join('') + '</nav>';
+    return html;
+  }
   function elegir(t) {
     var c = estado.companias.filter(function (x) { return x.tenant === t; })[0]; if (!c) return;
     estado.sel = t; if ($('sel-cia')) $('sel-cia').value = t;
     var d = c.datos;
     P.aplicarMarca(d, 'Portal de ' + (d.portal_nombre || d.marca_nombre || t), 'Tu equipo, tus conexiones y cómo salen tus correos.');
     document.title = 'Portal de ' + (d.marca_nombre || t);
-    var html = '<nav class="tabs" role="tablist">' + PESTANAS.map(function (p) { return '<button role="tab" class="tab' + (p[0] === pestana ? ' on' : '') + '" data-tab="' + p[0] + '" aria-selected="' + (p[0] === pestana) + '">' + p[1] + '</button>'; }).join('') + '</nav>';
-    html += '<div id="contenido">' + ({ equipo: equipo, conexiones: conexiones, funciones: funciones, marca: marca, fases: fases, productos: productos, mejoras: mejoras, proceso: proceso }[pestana])(c) + '</div>';
+    if (!PASOS_ON && pestana === 'reglas') pestana = 'proceso';
+    var html = PASOS_ON ? navPasos(c) : '<nav class="tabs" role="tablist">' + PESTANAS.map(function (p) { return '<button role="tab" class="tab' + (p[0] === pestana ? ' on' : '') + '" data-tab="' + p[0] + '" aria-selected="' + (p[0] === pestana) + '">' + p[1] + '</button>'; }).join('') + '</nav>';
+    html += '<div id="contenido">' + ({ equipo: equipo, conexiones: conexiones, funciones: funciones, marca: marca, fases: fases, productos: productos, mejoras: mejoras, proceso: proceso, reglas: reglas }[pestana])(c) + '</div>';
     $('panel').innerHTML = html;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { pestana = b.getAttribute('data-tab'); try { history.replaceState(null, '', '#' + pestana); } catch (e) {} elegir(t); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { pestana = b.getAttribute('data-tab'); try { history.replaceState(null, '', '#' + pestana); } catch (e) {} elegir(t); if (PASOS_ON && $('panel').scrollIntoView) $('panel').scrollIntoView({ block: 'start' }); }; });
     P.activarPedir(ses, t, cargar);
     if (pestana === 'equipo') activarEquipo(c);
     if (pestana === 'conexiones') activarConexiones(c);
