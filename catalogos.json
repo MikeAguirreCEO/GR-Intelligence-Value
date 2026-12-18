@@ -799,7 +799,7 @@
       "corto": "Atracción",
       "color": "verde",
       "prioridad": 5,
-      "fase": "venta",
+      "fase": "prospeccion",
       "nombre": "Atracción",
       "ayuda": "Tiene reunión agendada",
       "orden": 5,
@@ -1304,7 +1304,8 @@
       "not_interested": "Dijo que no le interesa",
       "not_the_right_person": "No es la persona indicada",
       "hard_no": "Pidió que no lo contactemos",
-      "ooo": "Respuesta automática de fuera de la oficina"
+      "ooo": "Respuesta automática de fuera de la oficina",
+      "unclassified": "Amplemarket no supo clasificar la respuesta; la revisa una persona"
     },
     "tiposOportunidad": {
       "cliente_nuevo": "Empresa que todavía no es cliente",
@@ -1455,6 +1456,13 @@
       "label": "Out of the Office",
       "orden": 9,
       "ayuda": "Respuesta automática de fuera de la oficina",
+      "prioridad": "media"
+    },
+    {
+      "id": "unclassified",
+      "label": "Unclassified",
+      "orden": 10,
+      "ayuda": "Amplemarket no supo clasificar la respuesta; la revisa una persona",
       "prioridad": "media"
     }
   ],
