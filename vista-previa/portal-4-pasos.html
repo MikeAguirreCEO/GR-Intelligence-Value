@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vista previa · Portal en 4 pasos | Great Revenue Intelligence</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="/portal_comun.css?v=20261130d">
+<style>
+/* Vista previa de N06 (revisión de cierre vC, 17-dic-2026). Datos de ejemplo; no lee ni guarda nada. */
+.aviso{background:#fff8d6;border:1px solid #e8d77a;border-radius:10px;padding:12px 14px;font-size:15px}
+.falta{display:grid;gap:8px}
+.falta li{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+.falta ul{margin:0;padding:0;display:grid;gap:8px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--prim);color:#fff;font:600 15px var(--body);cursor:pointer}
+.btn.sec{background:#fff;color:var(--osc);border:1px solid var(--line)}
+.pasos{display:grid;gap:12px}
+.paso{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.paso>button{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;border:0;text-align:left;font:inherit;cursor:pointer}
+.paso>button b{font:700 16px var(--disp);flex:1}
+.estado{font-size:14px;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.estado.ok{background:#e7f4e8;color:var(--ok)}.estado.pend{background:#fdecea;color:var(--bad)}
+.cuerpo{border-top:1px solid var(--line);padding:14px;display:grid;gap:12px;font-size:15px}
+.cuerpo h4{margin:0;font:700 15px var(--disp)}
+.antes{color:var(--g);font-size:14px}
+.regla{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px}
+.regla .pre{font-weight:600}
+.regla .omi{color:var(--g);font-size:14px}
+.opc{display:flex;gap:8px;flex-wrap:wrap}
+.opc button{min-height:44px}
+.opc button.on{outline:3px solid var(--prim)}
+.donde{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+</style>
+</head>
+<body>
+<div class="top"><span class="marca"><b>Portal de tu compañía</b></span><span class="quien">Vista previa con datos de ejemplo</span></div>
+<div class="banda oscura" style="--prim:#111827"><div class="in"><h1>Compañía de ejemplo</h1><p>Configura tu motor comercial en 4 pasos. Arriba ves lo que te falta; toca un botón y te lleva directo.</p></div></div>
+<main style="display:grid;gap:16px;max-width:860px">
+  <p class="aviso">Esto es una vista previa para que Mike decida (N06 de la revisión de cierre). Los botones funcionan para recorrerla, pero no guardan nada.</p>
+
+  <section class="card">
+    <div class="card-h"><h2>Qué falta configurar</h2><span class="estado pend">3 pendientes</span></div>
+    <ul class="falta">
+      <li>Conectar tu CRM <button class="btn" data-ir="1">Conectar</button></li>
+      <li>Confirmar 4 reglas de tu proceso <button class="btn" data-ir="2">Revisar reglas</button></li>
+      <li>Subir el logo de tu marca <button class="btn" data-ir="3">Subir logo</button></li>
+    </ul>
+  </section>
+
+  <div class="pasos">
+    <section class="paso" id="p1"><button data-abre="1"><span class="num">1</span><b>Tu equipo y tus conexiones</b><span class="estado pend">Falta 1</span></button>
+      <div class="cuerpo" hidden>
+        <p class="antes">Junta las pestañas de hoy: Equipo y Conexiones.</p>
+        <h4>Equipo</h4><p>Quién vende, quién prospecta y quién administra el portal. 3 de 5 usuarios.</p>
+        <h4>Conexiones</h4><p>Correo y calendario: conectados. CRM: <b>sin conectar</b>.</p>
+        <div><button class="btn">Conectar CRM</button></div>
+      </div></section>
+
+    <section class="paso" id="p2"><button data-abre="2"><span class="num">2</span><b>Tu proceso de venta y tus reglas</b><span class="estado pend">Faltan 4</span></button>
+      <div class="cuerpo" hidden>
+        <p class="antes">Junta Fases del pipeline y Objetivos, reuniones y proceso, y suma el cuestionario de reglas (R-001 a R-013).</p>
+        <h4>Fases y plazos</h4><p>9 fases definidas, cada una con su hito y su plazo.</p>
+        <h4>Tus reglas</h4><p>Cada regla trae una respuesta sugerida. Confírmala o cámbiala.</p>
+        <div class="regla"><span class="pre">¿A quién se asigna un posible cliente que llega sin dueño?</span><span class="omi">R-009 · Sin respuesta sugerida: tú decides</span>
+          <div class="opc"><button class="btn sec">Elegir persona</button></div></div>
+        <div class="regla"><span class="pre">¿Cada vendedor tiene usuario en el CRM o se usa una conexión general?</span><span class="omi">R-010 · Sin respuesta sugerida: tú decides</span>
+          <div class="opc"><button class="btn sec">Uno por vendedor</button><button class="btn sec">Conexión general</button></div></div>
+        <div class="regla"><span class="pre">¿Trabajas con partners o fabricantes que asisten a tus reuniones?</span><span class="omi">R-011 · Si dices que sí, llenas tu directorio de partners</span>
+          <div class="opc"><button class="btn sec">Sí</button><button class="btn sec">No</button></div></div>
+        <div class="regla"><span class="pre">¿Qué se guarda en el CRM después de una reunión?</span><span class="omi">R-013 · Sugerido: Nota B y coaching siempre; lo demás solo si se envía</span>
+          <div class="opc"><button class="btn sec">Confirmar</button><button class="btn sec">Cambiar</button></div></div>
+      </div></section>
+
+    <section class="paso" id="p3"><button data-abre="3"><span class="num">3</span><b>Tus productos y tus mensajes</b><span class="estado pend">Falta 1</span></button>
+      <div class="cuerpo" hidden>
+        <p class="antes">Junta Productos, Tu marca y tus correos y Mejoras de mensajes. Las secciones de bot de WhatsApp, voz de la marca y documentos aparecen solo si tu compañía las usa (R-012).</p>
+        <h4>Productos</h4><p>4 productos con precio, líder y llamado a la acción.</p>
+        <h4>Tu marca y tus correos</h4><p>Colores listos. Logo: <b>pendiente</b>.</p>
+        <div><button class="btn">Subir logo</button></div>
+      </div></section>
+
+    <section class="paso" id="p4"><button data-abre="4"><span class="num">4</span><b>Qué hace el motor por ti</b><span class="estado ok">Listo</span></button>
+      <div class="cuerpo" hidden>
+        <p class="antes">Es la pestaña Funciones de hoy: lo que tienes encendido, lo que puedes pedir y lo que cuesta.</p>
+        <p>12 funciones encendidas. Puedes pedir una nueva con un botón.</p>
+      </div></section>
+  </div>
+
+  <section class="card">
+    <div class="card-h"><h2>Dónde vive cada cosa (propuesta)</h2></div>
+    <div class="donde">
+      <div><h3>Portal de cada compañía</h3><p>La compañía contesta sus reglas en el paso 2: la pregunta con su respuesta sugerida, y ella la confirma o la cambia.</p></div>
+      <div><h3>Motor de alta (gr/motor)</h3><p>Great Revenue lleva la lista maestra de reglas: pregunta, respuesta sugerida y qué compañías ya la confirmaron. Al dar de alta una compañía, sus reglas salen de ahí.</p></div>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  function abrir(n) {
+    document.querySelectorAll('.paso').forEach(function (p) {
+      var c = p.querySelector('.cuerpo'); var es = p.id === 'p' + n; c.hidden = !es;
+      p.querySelector('button').setAttribute('aria-expanded', es ? 'true' : 'false');
+    });
+    var el = document.getElementById('p' + n); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  document.querySelectorAll('[data-abre]').forEach(function (b) { b.addEventListener('click', function () { var abierto = !b.parentNode.querySelector('.cuerpo').hidden; if (abierto) { b.parentNode.querySelector('.cuerpo').hidden = true; b.setAttribute('aria-expanded', 'false'); } else abrir(b.getAttribute('data-abre')); }); });
+  document.querySelectorAll('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { abrir(b.getAttribute('data-ir')); }); });
+  document.querySelectorAll('.opc').forEach(function (g) { g.addEventListener('click', function (e) { if (e.target.tagName !== 'BUTTON') return; g.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); }); e.target.classList.add('on'); }); });
+  abrir(2);
+})();
+</script>
+</body>
+</html>

@@ -11,7 +11,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/correo_estilos.js?v=20261014c"></script>
 <script src="/portal_comun.js?v=20261130d"></script>
-<script src="/motor_funciones.js?v=20261208a"></script>
+<script src="/motor_funciones.js?v=20261217a"></script>
 <script src="/documentos.js?v=20261129b"></script>
 </head>
 <body>
@@ -561,6 +561,8 @@
   }
   // GR: la Voz de la marca (entradas fijas E1-E9 del sistema de conocimiento, 26 oct 2026). Cuantos productos activos tienen
   // cada una y donde se cambia. Sus choques con la Voz del mercado se deciden en la pestana Conocimiento del tablero.
+  // 17-dic-2026 P03: cada sección aparece porque la compañía la tiene (clave portal_secciones), no porque se llame GR.
+  function tieneSeccion(c, s) { return String(((c || {}).info || {}).portal_secciones || '').split(',').map(function (x) { return x.trim(); }).indexOf(s) >= 0; }
   function vozMarca(l) {
     var act = l.filter(function (p) { return p.activo !== false && ['PT', 'EX'].indexOf(p.codigo) < 0; });
     var con = function (f) { return act.filter(f).length; };
@@ -629,7 +631,7 @@
         }).join('') + '</div></div>';
       });
       grupos.splice(1, 0, bloquePrecio(p, i, adm));
-      if (c.tenant === 'GR') grupos.push('<div class="pf-g"><h4>Ficha del bot de WhatsApp</h4><div class="pfs"><div class="pf pf-w"><div>Es el resumen de la base que usa el bot para contestar. <button type="button" data-ficha-bot="' + h(p.codigo) + '">Ver ficha</button> <span class="msg" id="m-ficha-' + h(p.codigo) + '"></span></div></div></div></div>');
+      if (tieneSeccion(c, 'bot_whatsapp')) grupos.push('<div class="pf-g"><h4>Ficha del bot de WhatsApp</h4><div class="pfs"><div class="pf pf-w"><div>Es el resumen de la base que usa el bot para contestar. <button type="button" data-ficha-bot="' + h(p.codigo) + '">Ver ficha</button> <span class="msg" id="m-ficha-' + h(p.codigo) + '"></span></div></div></div></div>');
       if (adm) grupos.push('<div class="acciones prod-g"><button class="p" data-prod-guardar="' + i + '">Guardar</button><span class="msg" id="m-prod-' + i + '"></span></div>');
       return '<details class="prod"' + (i === 0 ? ' open' : '') + '><summary><span class="prod-t"><b>' + h(p.codigo) + '</b> · ' + h(p.nombre || '') + '</span> <span class="prod-m" id="pf-' + i + '-resumen">' + h(montoResumen(p)) + '</span>' + (p.pendiente ? ' <span class="prod-p">Pendiente</span>' : '') + (p.por_revisar ? ' <span class="prod-p" style="background:#ffe1d6;color:#8a2c0d">Por revisar</span>' : '') + (p.activo === false ? ' <span class="prod-p">Inactivo</span>' : '') + '</summary>' + grupos.join('') + '</details>';
     }).join('');
@@ -650,10 +652,10 @@
       + P.pedir('productos', 'Productos', 'Ej.: agrega el producto Synapsis') + P.solicitudes(c.solicitudes, 'Productos'));
     var deCursos = l.filter(function (p) { return p.tipo === 'cursos'; });
     if (deCursos.length || cursosDe(c).length) html += catalogoCursos(c, deCursos, adm);
-    if (c.tenant === 'GR') html += vozMarca(l);
+    if (tieneSeccion(c, 'voz_marca')) html += vozMarca(l);
     // GR (29-nov-2026): documentos por producto con versión vigente, versión del motor, dependencia, métricas de su etapa y los cinco
     // avisos con decisión. Misma pieza y misma fuente que la pestaña Documentos de Conocimiento (documentos.js, webhook gr-documentos).
-    if (c.tenant === 'GR') html += tarjeta('7.3', 'Documentos por producto', '<div id="gr-docs-cfg"></div>');
+    if (tieneSeccion(c, 'documentos')) html += tarjeta('7.3', 'Documentos por producto', '<div id="gr-docs-cfg"></div>');
     return html;
   }
   // Catalogo de cursos y precios (productos_cursos): codigo, nombre, familia, precio por participante y si se usa.
