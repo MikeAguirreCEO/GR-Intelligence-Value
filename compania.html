@@ -998,17 +998,18 @@
     ['{empresa_texto}', 'el nombre de la empresa tal como se escribe (Comercializadora Ejemplo).'],
     ['{contacto}', 'el nombre de la persona de contacto todo junto (AnaPerez).'],
     ['{anio}', 'el año en que nace la oportunidad.'],
-    ['{folio}', 'el número que tu CRM le pone solo a cada oportunidad. Se agrega en cuanto el CRM la crea.']
+    ['{folio}', 'el número que tu CRM le pone solo a cada oportunidad. Se agrega en cuanto el CRM la crea.'],
+    ['{linea}', 'el código de la línea del producto (ITIN, AWS…); sale de la ficha del producto.']
   ];
   function juntoNombre(x) { return String(x || '').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(''); }
   function textoNombre(x) { return String(x || '').replace(/[_|]/g, ' ').replace(/\s+/g, ' ').trim(); }
   function ejemploNombre(c, formato) {
     var l = productosDe(c), prod = (l[0] && l[0].codigo) || 'PMP', emp = 'Comercializadora Ejemplo';
-    return String(formato || '').replace('{producto}', prod).replace('{empresa_texto}', textoNombre(emp)).replace('{empresa}', juntoNombre(emp)).replace('{contacto}', juntoNombre('Ana Pérez')).replace('{anio}', String(new Date().getFullYear())).replace('{folio}', '19400');
+    return String(formato || '').replace('{producto}', prod).replace('{empresa_texto}', textoNombre(emp)).replace('{empresa}', juntoNombre(emp)).replace('{contacto}', juntoNombre('Ana Pérez')).replace('{anio}', String(new Date().getFullYear())).replace('{folio}', '19400').replace('{linea}', 'ITIN');
   }
   function nombres(c) {
     var d = c.datos || {}, adm = !!(c.info || {}).administra, f = d.formato_nombre_oportunidad || '';
-    var piezas = '<div class="nota" style="margin-top:10px"><b>Piezas que puedes usar:</b><br>' + PIEZAS_NOMBRE.map(function (p) { return '<code>' + h(p[0]) + '</code>: ' + h(p[1]); }).join('<br>') + '<br>Lo demás (guiones, barras, letras fijas como ITIN) se copia tal cual.</div>';
+    var piezas = '<div class="nota" style="margin-top:10px"><b>Piezas que puedes usar:</b><br>' + PIEZAS_NOMBRE.map(function (p) { return '<code>' + h(p[0]) + '</code>: ' + h(p[1]); }).join('<br>') + '<br>Lo demás (guiones, barras, letras fijas) se copia tal cual; para el código de la línea usa {linea}.</div>';
     var ejemplo = '<div class="nota" style="margin-top:10px"><b>Así se vería una oportunidad nueva:</b><br><span id="nom-ejemplo" style="word-break:break-word;font-weight:700">' + h(f ? ejemploNombre(c, f) : PD) + '</span><br><span style="font-size:14px;color:#5c5c5c">Ejemplo con la empresa Comercializadora Ejemplo, el contacto Ana Pérez y el folio 19400.</span></div>';
     var cuerpo = '<p style="margin:0 0 10px">Cada oportunidad que el motor crea en ' + crmNom(c) + ' lleva un nombre con este formato. Las oportunidades que ya existen no cambian de nombre; el cambio aplica a las siguientes.</p>';
     if (adm) {
