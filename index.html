@@ -30,7 +30,11 @@
     if (!esGR) return pr;
     return pr.then(function (r) {
       // El servidor rechazo la clave (403): se olvida la guardada y se pide el enlace vigente.
-      if (r.status === 403) { try { localStorage.removeItem(K); } catch (e) {} aviso(); }
+      if (r.status === 403) {
+        r.clone().json().then(function (j) {
+          if (j && j.error === 'clave') { try { localStorage.removeItem(K); } catch (e) {} aviso(); }
+        }).catch(function () {});
+      }
       return r;
     });
   };
