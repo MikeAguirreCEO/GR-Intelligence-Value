@@ -36,9 +36,20 @@ Aprobado por Mike en la revisión con casillas «GR_Propuesta_Etiquetas_y_Pipeli
   - Los scripts de las dos páginas pasan `node --check`.
   - `scripts/candado_menus.js` sale sin hallazgos.
 
+## Publicación
+
+- **La lista de señales (E-3) ya está publicada.** La sincronización del catálogo, ejecución 209015 de n8n, publicó `comoLlego` en el orden nuevo y con Unclassified.
+- **El resto de este commit no está publicado.** Incluye el portal, el tablero, Atracción en Prospección y la ayuda de Unclassified. La cuenta de GitHub ManuelMercadillo tiene permiso de lectura en este repositorio, pero no de escritura (403 al hacer push). Falta que Mike le dé acceso de escritura o que alguien con acceso haga push de este commit.
+
 ## Pendiente
 
-- Verificar en vivo después de publicar, con la clave del tablero: los mismos números en los dos sitios.
+- Dar acceso de escritura a ManuelMercadillo (o hacer push desde otra cuenta). Después hay que verificar en vivo, con la clave del tablero, que los dos sitios muestren los mismos números.
+- **Efecto de E-2 en las alertas (lo encontró la revisión de los flujos de n8n).** En «GR Dashboard - Datos en Vivo v15», nodo «Procesar Todo», `ADVANCED_STAGES` usa `fase === 'venta'`. Con Atracción en Prospección, sus oportunidades dejan de recibir tres alertas:
+  - tarea vencida con monto de 10,000 o más;
+  - definir monto;
+  - definir fecha de cierre.
+
+  Para conservarlas, hay que cambiar ese filtro a `s.prioridad >= 5 && s.prioridad <= 8`. Lo decide Mike.
 
 ## Aviso para la línea base
 

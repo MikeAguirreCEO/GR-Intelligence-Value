@@ -265,7 +265,9 @@
       "nombre": "Talkwalker (Discovery Marketing)",
       "prefijos": [
         "TW",
+        "CRIMEN DEL MARKETING",
         "REF_TW",
+        "DASH",
         "DASH_"
       ],
       "color": "azul",
@@ -291,7 +293,11 @@
       "nombre": "Hootsuite",
       "prefijos": [
         "HS",
-        "REF_HS"
+        "EVENTO HOOTSUITE",
+        "COPY OF EVENTO HOOTSUITE",
+        "REF_HS",
+        "EVENTO_HOOTSUITE",
+        "VISITA HOOTSUITE"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -316,7 +322,11 @@
       "nombre": "Amplemarket",
       "prefijos": [
         "AM",
-        "REF_AM"
+        "IA SDR",
+        "PLANEACIÓN 2025 AMPLEMARKET",
+        "REF_AM",
+        "RECENT JOB CHANGES AMPLEMARKET",
+        "JOB OPENINGS AMPLEMARKET"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -342,9 +352,9 @@
       "prefijos": [
         "AEO",
         "AEO + SEO",
+        "REF_AEO",
         "AEO+SEO",
-        "AEO +SEO",
-        "REF_AEO"
+        "AEO +SEO"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -370,15 +380,16 @@
       "prefijos": [
         "GENIA",
         "GEN IA",
+        "GEN IA RETAIL",
         "REF_GENIA"
       ],
       "color": "azul",
       "grupo": "GR",
       "orden": 5,
       "activo": true,
-      "lidera": "Mike",
+      "lidera": "Daniel",
       "partner": "Roomie IT",
-      "ayuda": "GenIA Digital Workforce Factory · Lidera Mike · Partner: Roomie IT",
+      "ayuda": "GenIA Digital Workforce Factory · Lidera Daniel · Partner: Roomie IT",
       "alias": [
         "genia",
         "dwf",
@@ -400,7 +411,9 @@
         "GEN IA_RH",
         "GENIA_VIP-HR",
         "GEN IA_LAT_VIP-VP HR",
-        "REF_GENIARH"
+        "REF_GENIARH",
+        "GENIA_RH",
+        "GENIA_ RH"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -458,9 +471,9 @@
       "grupo": "GR",
       "orden": 8,
       "activo": true,
-      "lidera": "Mike",
+      "lidera": "Daniel",
       "partner": "Roomie IT",
-      "ayuda": "GenIA Cobranza · Lidera Mike · Partner: Roomie IT",
+      "ayuda": "GenIA Cobranza · Lidera Daniel · Partner: Roomie IT",
       "alias": [
         "genia cobranza",
         "geniacob"
@@ -478,10 +491,11 @@
       "prefijos": [
         "SYN",
         "GEN IA_MKT SYNAPSIS",
+        "REF_SYN",
+        "SYN_OPEN+3 SIN WHATSAPP_MARKETING",
         "TW_MARKETING SYNAPSIS",
         "TW_MKT SYNAPSIS",
-        "SYNAPSIS",
-        "REF_SYN"
+        "SYNAPSIS"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -507,7 +521,8 @@
       "prefijos": [
         "SYNCX",
         "GEN IA_CX SYNAPSIS",
-        "TW_MARKETING SYNAPSIS HELPDESK"
+        "TW_MARKETING SYNAPSIS HELPDESK",
+        "SYN_OPEN+3 SIN WHATSAPP_SERVICIO"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -536,8 +551,9 @@
         "ITS_MUL",
         "ITS_MULT",
         "ITS_VIP-IT",
-        "IT SUPPORT",
-        "REF_ITS"
+        "IT",
+        "REF_ITS",
+        "IT SUPPORT"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -618,8 +634,8 @@
       "prefijos": [
         "360",
         "3V",
-        "3V/360",
-        "REF_360"
+        "REF_360",
+        "3V/360"
       ],
       "color": "azul",
       "grupo": "GR",
@@ -1403,45 +1419,45 @@
     },
     {
       "id": "meeting_booked",
-      "label": "Meeting Booked",
+      "label": "Meeting booked",
       "orden": 2,
       "ayuda": "Agendó la reunión desde la secuencia",
       "prioridad": "alta"
     },
     {
-      "id": "forwarded_to_the_right_person",
-      "label": "Forwarded to the right person",
-      "orden": 3,
-      "ayuda": "Nos pasó con la persona correcta",
-      "prioridad": "alta"
-    },
-    {
       "id": "introduction",
       "label": "Introduction",
-      "orden": 4,
+      "orden": 3,
       "ayuda": "Nos presentó con otra persona",
       "prioridad": "alta"
     },
     {
       "id": "asked_to_circle_back_later",
       "label": "Asked to circle back later",
-      "orden": 5,
+      "orden": 4,
       "ayuda": "Pidió que le escribamos más adelante",
       "prioridad": "media",
       "claveReply": "circle_back"
     },
     {
-      "id": "not_interested",
-      "label": "Not interested",
-      "orden": 6,
-      "ayuda": "Dijo que no le interesa",
-      "prioridad": "descartado"
+      "id": "forwarded_to_the_right_person",
+      "label": "Forwarded to the right person",
+      "orden": 5,
+      "ayuda": "Nos pasó con la persona correcta",
+      "prioridad": "alta"
     },
     {
       "id": "not_the_right_person",
       "label": "Not the right person",
-      "orden": 7,
+      "orden": 6,
       "ayuda": "No es la persona indicada",
+      "prioridad": "descartado"
+    },
+    {
+      "id": "not_interested",
+      "label": "Not interested",
+      "orden": 7,
+      "ayuda": "Dijo que no le interesa",
       "prioridad": "descartado"
     },
     {
@@ -1453,7 +1469,7 @@
     },
     {
       "id": "ooo",
-      "label": "Out of the Office",
+      "label": "Out of the office",
       "orden": 9,
       "ayuda": "Respuesta automática de fuera de la oficina",
       "prioridad": "media"
