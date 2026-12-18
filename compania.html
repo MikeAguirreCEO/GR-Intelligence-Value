@@ -100,9 +100,9 @@
     try { var b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '='; return JSON.parse(decodeURIComponent(escape(atob(b64)))); } catch (e) { return null; }
   })();
   if (mensajeLiga) { try { history.replaceState(null, '', location.pathname + location.search + '#mejoras'); } catch (e) {} }
-  // 17-dic-2026 N06 (revision de cierre vD, Adelante de Mike): portal en 4 pasos. Mientras Mike no lo apruebe para todos,
-  // se ve solo con ?pasos=1 (se recuerda en esta pestana del navegador); sin eso siguen las 8 pestanas.
-  var PASOS_ON = (function () { try { if (/[?&]pasos=1\b/.test(location.search)) sessionStorage.setItem('portal_pasos', '1'); if (/[?&]pasos=0\b/.test(location.search)) sessionStorage.removeItem('portal_pasos'); return sessionStorage.getItem('portal_pasos') === '1'; } catch (e) { return false; } })();
+  // 17-dic-2026 N06 (revision de cierre vD): portal en 4 pasos, encendido para todas las companias (Mike, 17-dic).
+  // ?pasos=0 vuelve a las 8 pestanas en esta pestana del navegador (solo para revisar o comparar).
+  var PASOS_ON = (function () { try { if (/[?&]pasos=0\b/.test(location.search)) sessionStorage.setItem('portal_pasos', '0'); if (/[?&]pasos=1\b/.test(location.search)) sessionStorage.removeItem('portal_pasos'); return sessionStorage.getItem('portal_pasos') !== '0'; } catch (e) { return true; } })();
   var PASOS = [
     { n: 1, t: 'Tu equipo y tus conexiones', tabs: [['equipo', 'Equipo'], ['conexiones', 'Conexiones']] },
     { n: 2, t: 'Tu proceso de venta y tus reglas', tabs: [['fases', 'Fases del pipeline'], ['proceso', 'Objetivos, reuniones y proceso'], ['reglas', 'Tus reglas']] },
