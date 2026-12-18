@@ -25,7 +25,14 @@
         i = typeof i === 'string' ? nu : new Request(nu, i);
       }
     } catch (e) {}
-    return f0.call(this, i, o);
+    var esGR = false; try { esGR = (typeof i === 'string' ? i : (i && i.url) || '').indexOf(BASE) === 0; } catch (e) {}
+    var pr = f0.call(this, i, o);
+    if (!esGR) return pr;
+    return pr.then(function (r) {
+      // El servidor rechazo la clave (403): se olvida la guardada y se pide el enlace vigente.
+      if (r.status === 403) { try { localStorage.removeItem(K); } catch (e) {} aviso(); }
+      return r;
+    });
   };
   function aviso() {
     if (leer() || document.getElementById('gr-clave')) return;
