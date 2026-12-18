@@ -193,7 +193,7 @@
     invitacion: 'Correo para que la persona dé de alta su Google (correo, calendario y Drive) con un clic, sin entrar al portal. Si ya lo dio de alta, el correo se lo dice. También se la puede enviar quien administra a sí mismo.',
     google: 'Correo, calendario y Drive de la persona. Con eso el motor envía las minutas y seguimientos desde su correo y lee sus reuniones y notas. Cada quien conecta el suyo al entrar al portal.'
   };
-  P.ayuda = function (k) { var t = P.AYUDA[k]; return t ? ' <span class="ayuda" tabindex="0" role="note" aria-label="' + P.h(t) + '" data-ayuda="' + P.h(t) + '">?</span>' : ''; };
+  P.ayuda = function (k) { var t = P.AYUDA[k]; return t ? ' <span class="ayuda" tabindex="0" role="button" aria-label="Qué significa" data-ayuda="' + P.h(t) + '">i</span>' : ''; };
   // Mejoras contra el manual (clave marca_mejoras): cada una con sus cambios de configuracion y un boton para aplicarla o revertirla.
   P.mejoras = function (d) { try { var m = JSON.parse(d.marca_mejoras || '[]'); return Array.isArray(m) ? m : []; } catch (x) { return []; } };
   P.listaMejoras = function (c, editable) {
@@ -220,3 +220,6 @@
   P.correos = function (v) { return String(v || '').split(/[,;\s]+/).filter(Boolean); };
   window.GRP = P;
 })();
+
+// 17-dic-2026: ayuda «i» única del portal (toque en celular, mouse y teclado).
+(function(){ if (window.__grAyudaUnica || document.querySelector('script[src^="/ayuda.js"]')) return; var s=document.createElement('script'); s.src='/ayuda.js?v=20261217a'; document.head.appendChild(s); })();

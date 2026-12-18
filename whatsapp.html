@@ -127,9 +127,9 @@
   .fcab .flimpiar{background:transparent;border:0;color:#fff;opacity:.8;text-decoration:underline;cursor:pointer;font-size:11.5px;padding:0}
   .cf-fila{display:flex;flex-direction:column;gap:3px}
   .cf-fila .fnom{font-size:10.5px;letter-spacing:.3px;opacity:.75;display:flex;align-items:center;gap:5px}
-  .ayuda{width:16px;height:16px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;font-size:10px;line-height:14px;padding:0;cursor:pointer;font-weight:700}
+  .ayuda{position:relative;width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;font:italic 700 12px/1 Georgia,serif;padding:0;cursor:pointer}.ayuda::before{content:'';position:absolute;inset:-11px}
   .ayuda.on{background:#fff;color:var(--marca)}
-  .cf-ayuda{background:rgba(255,255,255,.12);border-radius:8px;padding:6px 9px;font-size:11.5px;line-height:1.45}
+  .cf-ayuda{background:rgba(255,255,255,.12);border-radius:8px;padding:8px 10px;font-size:14px;line-height:1.45}
   .cf-ayuda b{font-weight:650}
   .filtros{display:flex;gap:4px;flex-wrap:wrap}
   .filtros button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:12px;padding:1px 8px;font-size:11.5px;line-height:1.5;cursor:pointer}
@@ -660,7 +660,7 @@
     var base = datos.convs || [], filas = filasFiltro();
     $('filtros').innerHTML = filas.filter(function(f){ return f.ops.length; }).map(function(f){
       var resto = base.filter(function(c){ return pasa(c, f.k); });
-      return '<div class="cf-fila"><span class="fnom">' + esc(f.t) + ' <button class="ayuda' + (ayudaAbierta[f.k] ? ' on' : '') + '" data-ayuda="' + f.k + '" aria-label="Qué significa">?</button></span>' +
+      return '<div class="cf-fila"><span class="fnom">' + esc(f.t) + ' <button class="ayuda' + (ayudaAbierta[f.k] ? ' on' : '') + '" data-ayuda="' + f.k + '" aria-label="Qué significa">i</button></span>' +
         (ayudaAbierta[f.k] ? '<div class="cf-ayuda">' + esc(f.ayuda) + '<br>' + f.ops.map(function(o){ return '<b>' + esc(o[1]) + ':</b> ' + esc(o[2]); }).join('<br>') + '</div>' : '') +
         '<div class="filtros">' + f.ops.map(function(o){
           var n = f.k === 'canal' && o[0] !== 'whatsapp' ? otros.filter(function(x){ return x.canal === o[0]; }).length : resto.filter(function(c){ return pasaFila(c, f.k, o[0]); }).length;
