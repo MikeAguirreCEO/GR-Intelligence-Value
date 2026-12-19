@@ -57,3 +57,16 @@ Aprobado por Mike en la revisión con casillas «GR_Propuesta_Etiquetas_y_Pipeli
 - **Tema:** el portal de WhatsApp usa el Pipeline del tablero, y Atracción cuenta como prospección en el catálogo común.
 - **Qué cambia:** cambian la página del portal, la del tablero y la fase de una etapa en el catálogo que leen los flujos de n8n.
 - No había acceso a `~/Motor-REA-Base`.
+
+## Publicado y verificado en vivo (18-dic, noche)
+
+- Mike dio acceso de escritura a ManuelMercadillo. Se publicaron los commits 5d83bd7, aea043b y f523e4c en main (`c989bc9..f523e4c`), y GitHub Pages los sirvió en unos 2 minutos.
+- **En vivo (`/gr/whatsapp`):**
+  - Las pestañas son Conversaciones, **Pipeline**, LinkedIn, Respuestas correo, Correo y Configuración.
+  - El filtro Etapa queda: Prospección, Señal, Reply, Contactado, En Conv. y Atracción; luego Ventas, Educación, Propuesta Env., Aprob. Verbal, Contract Sent, Renovación y Sin oportunidad. Prospección (27) = Señal 2 + Contactado 24 + Atracción 1.
+  - El filtro Señal queda: Open+3, Interested, Meeting booked, Introduction, Asked to circle back later, Forwarded to the right person, Not the right person, Not interested, Hard no, Out of the office y Unclassified, sin «Reply (todos)».
+  - La pestaña Pipeline carga `/?embed=pipeline`: panel `p-pipeline`, sin las pestañas del tablero. Pide la clave del tablero una vez por navegador.
+- En `catalogos.json` en vivo, Atracción ya tiene `fase: prospeccion`.
+- La ejecución 209302 de «GR — Portal WhatsApp HubSpot», ya con el catálogo nuevo, terminó bien.
+- «GR Dashboard - Datos en Vivo v15» todavía no corre con la versión nueva, porque nadie ha abierto el tablero desde que se publicó. Hay que confirmarlo en la siguiente carga.
+
