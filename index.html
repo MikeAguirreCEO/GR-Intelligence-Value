@@ -768,6 +768,7 @@ body {
 .days-cell { font-size: 11px; color: var(--text-dim); text-align: center; }
 .days-cell strong { color: var(--text); font-size: 16px; display: block; }
 
+html.gr-embed .tabs, html.gr-embed .ftr { display:none !important; }
 </style>
 <script src="/graficas.js?v=20261129a"></script>
 </head>
@@ -945,7 +946,7 @@ function prodOpcionesFijar(valores, actual){
 var GR_AYUDA_ETAPA={'Señal':'El prospecto dio una señal de interés (abrió, hizo clic o visitó) y todavía no contesta.','Reply':'El prospecto contestó la secuencia.','Contactado':'Ya le escribimos o llamamos después de su señal o su respuesta.','En Conv.':'Hay conversación con el prospecto y todavía no hay cita.','Atracción':'Tiene una cita agendada.','Educación':'Ya se realizó la primera cita.','Propuesta':'Se presentó o está por presentarse la propuesta.','Aprobación':'El cliente está revisando la propuesta para aprobarla.','Renovación':'Clientes que ya compraron y tienen una renovación en curso.','Perdida':'Se cerró sin venta.'};
 /* glosario-tablero:inicio */
 var GR_AYUDA_FIJA={
-  stage:{ALL:'Todas las oportunidades de Pipeline, menos las perdidas.','G:prosp':'Prospección: Señal, Reply, Contactado y En Conversación. Todavía no hay cita.','G:ventas':'Ventas: Atracción, Educación, Propuesta y Aprobación. Ya hay o hubo cita.','G:renov':'Clientes con una renovación en curso.'},
+  stage:{ALL:'Todas las oportunidades de Pipeline, menos las perdidas.','G:prosp':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Hasta que se hace la reunión.','G:ventas':'Ventas: Educación, Propuesta y Aprobación. Ya hubo reunión.','G:renov':'Clientes con una renovación en curso.'},
   persona:{Todos:'Todas, sin importar quién lleva la cuenta.',Otro:'Oportunidades que no tienen responsable.'},
   lider:{ALL:'Todas, sin importar quién lidera el producto.'},
   apoyo:{ALL:'Todas, tengan o no apoyo.',SIN:'Oportunidades donde nadie más acompaña en las reuniones.'},
@@ -970,7 +971,7 @@ var GR_AYUDA_FIJA={
     'comun.f.lider':'Quien lidera el producto según la ficha de productos del portal. No se edita en la oportunidad: cambia si cambias el líder en el portal.',
     'comun.f.apoyo':'Quien acompaña en las reuniones de la oportunidad. No es fijo por producto: se marca en cada oportunidad, en la ficha.',
     'comun.f.resp':'Quien lleva la cuenta de la oportunidad (campo Responsable de la ficha), no el dueño de HubSpot.',
-    'comun.f.etapa':'Prospección: Señal, Reply, Contactado y En Conversación (aún sin cita). Ventas: Atracción, Educación, Propuesta y Aprobación (ya hay o hubo cita). Elige el grupo o una etapa.',
+    'comun.f.etapa':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción (hasta que se hace la reunión). Ventas: Educación, Propuesta y Aprobación (ya hubo reunión). Elige el grupo o una etapa.',
     'comun.f.tiempo':'Etapa: días que lleva la oportunidad en su etapa contra el plazo que el portal le da a esa etapa (fuera de plazo, por vencer, en plazo). Cierre: la fecha en que esperamos firmar ya pasó, o no tiene fecha.',
     'comun.diasalta':'Días desde que se creó la oportunidad en HubSpot.',
     'comun.ventanas':'Hoy: el día de hoy en Ciudad de México. 7D, 30D y 90D: los últimos 7, 30 y 90 días, hoy incluido (los 30 días incluyen los 7 y hoy). Total: todo lo guardado.',
@@ -1028,7 +1029,7 @@ var GR_AYUDA_FIJA={
     'pendientes.vencidas':'De las tareas que se ven con los filtros, las abiertas cuya fecha de vencimiento ya pasó.',
     'pendientes.hoy':'De las tareas que se ven con los filtros, las abiertas que vencen hoy.',
     'pendientes.proximas':'De las tareas que se ven con los filtros, las abiertas que vencen en los próximos 1 a 3 días.',
-    'pendientes.f.etapa':'Etapa de la oportunidad de la tarea. Prospección: Señal, Reply, Contactado y En Conversación. Ventas: Atracción, Educación, Propuesta y Aprobación. Internas: tareas del equipo sin cliente.',
+    'pendientes.f.etapa':'Etapa de la oportunidad de la tarea. Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Ventas: Educación, Propuesta y Aprobación. Internas: tareas del equipo sin cliente.',
     'pendientes.f.resp':'Quien hace la tarea: el mismo nombre que va en el asunto de la tarea.',
     'pendientes.f.tiempo':'Fuera de plazo: la tarea ya venció. Por vencer: vence hoy o en los próximos 3 días. En plazo: vence después. Cerradas: las que se completaron en los últimos días que indica el botón.',
     'pendientes.f.fecha':'Del pasado al futuro, sobre el día en que vence la tarea (en Cerradas, el día en que se cerró).',
@@ -1053,7 +1054,7 @@ var GR_AYUDA_FIJA={
     'alertas.total':'Cuántas alertas se ven con los filtros: el mismo número que la lista. Cada una es una acción sugerida sobre una oportunidad.',
     'alertas.criticas':'De las alertas que se ven con los filtros, las de la categoría Cerrar: empujar al cierre, tarea vencida o asignar siguiente paso.',
     'alertas.semana':'De las alertas que se ven con los filtros, las de Cerrar más las de ReActivar: lo que conviene atender esta semana.',
-    'alertas.f.etapa':'Prospección: Señal, Reply, Contactado y En Conversación (aún sin cita). Ventas: Atracción, Educación, Propuesta y Aprobación (ya hay o hubo cita). Elige el grupo o una etapa.',
+    'alertas.f.etapa':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción (hasta que se hace la reunión). Ventas: Educación, Propuesta y Aprobación (ya hubo reunión). Elige el grupo o una etapa.',
     'alertas.f.buscar':'Busca en la oportunidad, el cliente y el contacto.',
     'alertas.accion':'La acción sugerida de cada alerta. El número es cuántas hay con los filtros.',
     'alertas.ordenar':'Cambia el orden de la lista: por monto, por urgencia (primero Cerrar, luego ReActivar) o por días estancado.',
@@ -1063,7 +1064,7 @@ var GR_AYUDA_FIJA={
     'alertas.tareas':'Tareas pendientes de HubSpot con este problema, contra el total de tareas pendientes.',
     // Prospección
     'prosp.inventario':'Respuestas y señales de los prospectos que guarda el motor en su tabla de eventos (vienen de Amplemarket), no de HubSpot.',
-    'prosp.f.etapa':'Etapa de la oportunidad del prospecto. Prospección: Señal, Reply, Contactado y En Conversación. Ventas: Atracción, Educación, Propuesta y Aprobación. Sin oportunidad: el evento todavía no tiene oportunidad.',
+    'prosp.f.etapa':'Etapa de la oportunidad del prospecto. Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Ventas: Educación, Propuesta y Aprobación. Sin oportunidad: el evento todavía no tiene oportunidad.',
     'prosp.f.resp':'Quien lleva la cuenta de la oportunidad del prospecto (campo Responsable de la ficha).',
     'prosp.f.tipo':'Reply: el prospecto contestó. Open+3: abrió tres veces o más sin contestar. Es el mismo campo de la ficha de la oportunidad.',
     'prosp.f.canal':'Por dónde llegó el evento.',
@@ -2016,11 +2017,14 @@ function updateFooter() {
 }
 
 // --- Tab routing ---
+// Modo incrustado (?embed=<pestana>): ver init().
+var GR_EMBED = (/[?&]embed=([a-z]+)/.exec(location.search) || [])[1] || '';
+if (GR_EMBED) document.documentElement.classList.add('gr-embed');
 function switchTab(tabId) {
   currentTab = tabId;
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabId));
   $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + tabId));
-  history.pushState({tab:tabId},'',location.pathname+'?tab='+tabId);
+  history.pushState({tab:tabId},'',location.pathname+'?tab='+tabId+(GR_EMBED?'&embed='+GR_EMBED:''));
   renderCurrentTab();
 }
 window.addEventListener('popstate',function(e){
@@ -6951,6 +6955,12 @@ function init() {
   });
   $('#btn-refresh').addEventListener('click', loadDataFresco);
   loadData();
+  // 18-dic-2026: liga directa a cualquier pestana (?tab=pipeline, ?tab=won...). Antes solo conocimiento, linkedin y reuniones.
+  var _tabUrl = (/[?&]tab=([a-z]+)/.exec(location.search) || [])[1];
+  if (_tabUrl && document.getElementById('p-' + _tabUrl)) switchTab(_tabUrl);
+  // Modo incrustado (?embed=pipeline): solo esa pestana, sin el menu de pestanas ni el pie. Lo usa la pestana Pipeline del
+  // portal de WhatsApp (18-dic, Mike: el mismo Pipeline en los dos sitios).
+  if (GR_EMBED && document.getElementById('p-' + GR_EMBED)) switchTab(GR_EMBED);
   // Liga directa a la pestana de conocimiento (?tab=conocimiento).
   if (/[?&]tab=conocimiento\b/.test(location.search)) switchTab('conocimiento');
   // Liga directa a respuestas de LinkedIn (?tab=linkedin), la que llega en el aviso por correo.
