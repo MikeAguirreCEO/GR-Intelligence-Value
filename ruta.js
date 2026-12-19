@@ -7,8 +7,11 @@
 //   /<clave>/responder editar y enviar la respuesta a un prospecto desde el aviso (lleva ?k=; hoy Itera)
 //   /<clave>/icp-aws  perfil de cliente ideal de AWS (lleva ?t=, la clave del tablero; hoy Itera)
 //   /<clave>/objetivo-aws  lista objetivo de AWS con match al ICP, nube y campeones (lleva ?t=; hoy Itera)
+//   /aws/  sitio de AWS · Itera (18-dic-2026): inicio propio; /aws/portal abre el portal de la unidad ITERA_AWS y
+//          /aws/icp-aws y /aws/objetivo-aws usan la misma clave del tablero de Itera.
 // La pagina de cada ruta es la misma para todas las companias; esta pieza la carga sin cambiar la direccion.
 (function () {
+  if (/^\/aws\/?(index\.html)?$/.test(location.pathname)) { cargar('/aws.html'); return; }
   var m = /^\/([a-z0-9]+)\/(portal|tablero|marca|conectar|whatsapp|conocimiento|minuta|responder|icp-aws|objetivo-aws)\/?$/.exec(location.pathname);
   function cargar(url) {
     fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
@@ -21,6 +24,11 @@
   }
   if (!m) { noEncontrada(); return; }
   var clave = m[1], pagina = m[2];
+  // AWS es una unidad de Itera: su portal es el de ITERA_AWS (la ?c= manda en la pagina) y su tablero es su inicio.
+  if (clave === 'aws') {
+    if (pagina === 'portal' && !/[?&]c=/.test(location.search)) history.replaceState(null, '', location.pathname + (location.search ? location.search + '&' : '?') + 'c=itera_aws' + location.hash);
+    if (pagina === 'tablero') return cargar('/aws.html');
+  }
   if (pagina === 'portal') return cargar('/compania.html');
   if (pagina === 'marca') return cargar('/marca.html');
   if (pagina === 'conectar') return cargar('/conectar.html');

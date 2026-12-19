@@ -164,7 +164,12 @@
   function reglas(c) {
     var resp = {}; try { resp = JSON.parse(((c.datos || {}).reglas_respuestas) || '{}') || {}; } catch (e) { resp = {}; }
     var filas = REGLAS.map(function (r) { var tu = resp[r[0]]; return '<div class="regla-f"><span class="regla-c">' + r[0] + '</span><div><b>' + h(r[1]) + '</b>' + (tu ? '<p style="margin:4px 0 0"><b>En tu compañía:</b> ' + h(tu) + '</p><p style="margin:2px 0 0;color:var(--g);font-size:14px">Regla general: ' + h(r[2]) + '</p>' : '<p style="margin:4px 0 0">' + h(r[2]) + '</p>') + '</div></div>'; }).join('');
-    return seccion(2, 'reglas', 'Tus reglas', '<p class="nota" style="margin:0 0 12px">Así trabaja hoy el motor con tu compañía. Si alguna no te queda, escribe abajo qué quieres y Great Revenue la ajusta.</p><div class="reglas-l">' + filas + '</div>', c, 'Ej.: en R-009, los posibles clientes sin dueño que los reciba Ana');
+    // 18-dic-2026: ligas al documento de reglas y al cuestionario de la compania (reglas_respuestas._documentos[tenant]; una unidad usa la suya).
+    var dd = ((resp._documentos || {})[c.tenant]) || null, docs = '';
+    if (dd && (dd.reglas || dd.cuestionario)) docs = '<div class="acciones" style="margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px">'
+      + (dd.reglas ? '<a class="s" style="min-height:44px;display:inline-flex;align-items:center" href="' + h(dd.reglas) + '" target="_blank" rel="noopener">Documento de reglas</a>' : '')
+      + (dd.cuestionario ? '<a class="p" style="min-height:44px;display:inline-flex;align-items:center" href="' + h(dd.cuestionario) + '" target="_blank" rel="noopener">Contestar el cuestionario</a>' : '') + '</div>';
+    return seccion(2, 'reglas', 'Tus reglas', '<p class="nota" style="margin:0 0 12px">Así trabaja hoy el motor con tu compañía. Si alguna no te queda, escribe abajo qué quieres y Great Revenue la ajusta. Lo que falta por decidir está en el cuestionario, con casillas.</p>' + docs + '<div class="reglas-l">' + filas + '</div>', c, 'Ej.: en R-009, los posibles clientes sin dueño que los reciba Ana');
   }
   function navPasos(c) {
     var falta = faltantes(c), actual = pasoDe(pestana);

@@ -22,6 +22,7 @@
 (function () {
   var MOTOR = "https://mikea.app.n8n.cloud/webhook/9e65415e-e7fa-4345-9bbc-51f3fcc43b50/motor-objetivo-aws/";
   var cliente = (/^\/([a-z0-9]+)\//.exec(location.pathname) || [])[1] || "";
+  if (cliente === "aws") cliente = "itera"; // /aws/... usa la clave del tablero de Itera
   GRI_ACCESO.cargar({ cliente: cliente, nombre: "la lista objetivo de AWS", box: document.getElementById("msg"),
     url: function (t) { return MOTOR + cliente + "?t=" + encodeURIComponent(t); } });
 })();

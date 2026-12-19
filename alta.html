@@ -136,7 +136,7 @@
     ['R-013', 'Qué se guarda en el CRM después de una reunión', 'Solas: Nota B y coaching; lo demás solo al enviarse', false]];
   function reglasMaestras() {
     var n = REGLAS_M.filter(function (r) { return r[3]; }).length;
-    return '<div class="mf-box"><h2>Reglas del motor</h2><p class="mf-sub" style="margin:0">Lista maestra (reglas de negocio vG). ' + n + ' se preguntan a cada compañía al darla de alta; las demás aplican igual a todas. Cada compañía las ve en su portal, paso 2 «Tus reglas», y pide ahí si quiere otra cosa.</p>'
+    return '<div class="mf-box"><h2>Reglas del motor</h2><p class="mf-sub" style="margin:0">Lista maestra (reglas de negocio vG). ' + n + ' se preguntan a cada compañía al darla de alta; las demás aplican igual a todas. Cada compañía las ve en su portal, paso 2 «Tus reglas», y pide ahí si quiere otra cosa. Al dar de alta una compañía se usa el <a href="https://docs.google.com/document/d/1TGAbUAFZP76KZQrf_hedt_XBi0yp333f4K7Mpt8SHkM/edit" target="_blank" rel="noopener">cuestionario genérico vC</a> (40 preguntas con casillas).</p>'
       + '<div style="display:grid;gap:8px;margin-top:12px">' + REGLAS_M.map(function (r) {
         return '<div style="border:1px solid #e3e3e0;border-radius:10px;padding:10px 12px;font-size:15px;display:flex;gap:12px;align-items:flex-start"><b style="white-space:nowrap">' + r[0] + '</b><div style="flex:1"><b>' + h(r[1]) + '</b><p style="margin:4px 0 0">' + h(r[2]) + '</p></div><span class="chip ' + (r[3] ? 'pendiente' : 'aplicado') + '" style="white-space:nowrap">' + (r[3] ? 'Se pregunta' : 'Igual para todas') + '</span></div>';
       }).join('') + '</div></div>';

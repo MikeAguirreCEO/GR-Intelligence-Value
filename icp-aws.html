@@ -22,6 +22,7 @@
 (function () {
   var MOTOR = "https://mikea.app.n8n.cloud/webhook/c6e966b4-b101-4978-a31d-e002bc31955c/motor-icp-aws/";
   var cliente = (/^\/([a-z0-9]+)\//.exec(location.pathname) || [])[1] || "";
+  if (cliente === "aws") cliente = "itera"; // /aws/... usa la clave del tablero de Itera
   GRI_ACCESO.cargar({ cliente: cliente, nombre: "el perfil de cliente ideal de AWS", box: document.getElementById("msg"),
     url: function (t) { return MOTOR + cliente + "?t=" + encodeURIComponent(t); } });
 })();
