@@ -300,7 +300,10 @@
 
 <script>
 (function(){
+  // 20-dic-2026 (Mike): la clave se recuerda en este navegador la primera vez que se abre la liga completa. Antes, una liga
+  // sin ?k= (copiada de un chat o escrita a mano) dejaba WhatsApp sin cargar y todos los filtros en cero.
   var K = new URLSearchParams(location.search).get('k') || '';
+  try { if (K) localStorage.setItem('gr_wa_k', K); else K = localStorage.getItem('gr_wa_k') || ''; } catch (e) {}
   // Desde el 19 oct el portal vive en intelligence.greatrevenue.com/gr/whatsapp (sin n8n en la liga); la API sigue en n8n.
   // La misma pagina se sirve tambien en la liga vieja de n8n, donde avisa de la direccion nueva.
   var N8N = 'https://mikea.app.n8n.cloud';
@@ -507,7 +510,13 @@
   var errorWa = '';
   function avisoWa(){
     var claveMala = /clave/i.test(errorWa) && /inv[aá]lida/i.test(errorWa);
-    var t = !K ? 'No se cargaron las conversaciones de WhatsApp: abre el portal con la liga completa que incluye la clave (?k=…). Aquí solo se ven LinkedIn y correo.'
+    if (claveMala) { try { localStorage.removeItem('gr_wa_k'); } catch (e) {} }
+    if (!K) return '<div class="vacio" style="text-align:left"><b>Para ver WhatsApp falta la clave del portal.</b> Abajo sí se ven LinkedIn y correo.' +
+      '<label for="pegaK" style="display:block;font-weight:700;margin:10px 0 6px">Pega aquí la liga completa del portal (lleva «?k=»)</label>' +
+      '<input id="pegaK" autocomplete="off" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1px solid #8a8a8a;border-radius:8px">' +
+      '<button id="pegaKb" type="button" style="margin-top:10px;min-height:44px;padding:0 20px;font-size:15px;font-weight:700;border:0;border-radius:8px;background:#7D2AE4;color:#fff;cursor:pointer">Entrar</button>' +
+      '<p id="pegaKm" style="color:#a33;min-height:18px;margin:6px 0 0"></p><p style="margin:0">Solo se pide una vez: este navegador la recuerda.</p></div>';
+    var t = !K ? ''
       : claveMala ? 'No se cargaron las conversaciones de WhatsApp: la clave de tu liga ya no es la vigente (la clave del portal cambió). Pide a Mike la liga actual y ábrela. Aquí solo se ven LinkedIn y correo.'
       : (errorWa ? 'No se cargaron las conversaciones de WhatsApp: ' + errorWa + '. Usa ↻ Actualizar.' : '');
     return t ? '<div class="vacio" style="color:#a33;font-weight:600">' + esc(t) + '</div>' : '';
@@ -539,11 +548,60 @@
     });
   }
   function otro(id){ return otros.find(function(x){ return x.id === id; }); }
+  // 20-dic-2026 (Mike: «los filtros no están funcionando»): cada respuesta de LinkedIn o correo se liga a su oportunidad
+  // abierta por el correo o el LinkedIn del contacto, y pasa por los mismos filtros que WhatsApp. Lo que es solo de
+  // WhatsApp (ventana de 24 h, toques, plantillas, bot) no aplica a estas respuestas.
+  var idxOtrosDe = null, idxOtrosMap = null;
+  function normLi(u){ return String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); }
+  function oporOtro(x){
+    if (!opor) return null;
+    if (idxOtrosDe !== opor) {
+      idxOtrosMap = { co: {}, li: {} }; idxOtrosDe = opor;
+      (opor.oportunidades || []).forEach(function(o){ (o.contactos || []).forEach(function(ct){ if (ct.correo) idxOtrosMap.co[String(ct.correo).toLowerCase()] = { o: o, ct: ct }; if (ct.linkedin) idxOtrosMap.li[normLi(ct.linkedin)] = { o: o, ct: ct }; }); });
+    }
+    var op = null;
+    x.filas.some(function(f){ op = (f.correo_prospecto && idxOtrosMap.co[String(f.correo_prospecto).toLowerCase()]) || (f.linkedin_url && idxOtrosMap.li[normLi(f.linkedin_url)]) || null; return !!op; });
+    return op;
+  }
+  function lineaOtro(x){
+    var op = oporOtro(x); if (op) return lineaOficial(op.o.linea && op.o.linea.codigo);
+    var f = x.ult, txt = String(f.producto || ''), par = /\(([^)]+)\)\s*$/.exec(txt), cod = '';
+    if (par) cod = lineaOficial(par[1]);
+    if (!cod) cod = lineaOficial(String(f.secuencia || '').split('_')[0].trim());
+    if (!cod) cod = lineaOficial(txt);
+    if (!cod) { var t = ' ' + txt.toUpperCase() + ' ', mejor = null;
+      lineasConocidas().forEach(function(l){ l.claves.forEach(function(k){ if (k.length > 2 && t.indexOf(k) >= 0 && (!mejor || k.length > mejor.k.length)) mejor = { k: k, c: l.codigo }; }); });
+      cod = mejor ? mejor.c : ''; }
+    return cod;
+  }
+  var LLEGO_CATEGORIA = { interesado: 'interested', pide_info: 'interested', referido: 'forwarded_to_the_right_person', no_es_persona: 'not_the_right_person', no_gracias: 'not_interested' };
+  var DUO_SEC = /\s[–-]\s(Engaged with|Changed jobs|Was recently|Is hiring|Posted about)/;
+  function pasaOtroFila(x, k, v){
+    if (!v || (k === 'atiende' && v === 'todas')) return true;
+    var op = oporOtro(x);
+    if (k === 'atiende') return v === 'atender' ? !!x.pendiente : false;
+    if (k === 'ventana' || k === 'toque' || k === 'resultado' || k === 'plantilla') return false;
+    if (k === 'canal') return x.canal === v;
+    if (k === 'linea') { var cod = lineaOtro(x); return v === 'SIN' ? !cod : cod === v; }
+    if (k === 'etapa') return v === 'sin' ? !op : (!!op && (op.o.etapa.id === v || op.o.etapa.fase === v));
+    if (k === 'senal') {
+      var ts = op ? (op.o.tipo_senal === 'open3' || op.o.senal === 'Open+3' ? 'open3' : 'reply') : 'reply';
+      if (v === 'open3' || v === 'reply') return ts === v;
+      return ts === 'reply' && ((op && op.o.como_llego) || LLEGO_CATEGORIA[x.ult.categoria] || '') === v;
+    }
+    if (k === 'origen') {
+      if (op) { var oc = (CAT.origenes || []).filter(function(y){ return y.id === op.o.camino; })[0]; return ((oc && oc.origenConversacion) || 'otra') === v; }
+      return (DUO_SEC.test(String(x.ult.secuencia || '')) ? 'duo' : 'secuencia') === v;
+    }
+    if (k === 'firma') { if (op) return op.o.remitente === v; var sa = function(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase(); }; return sa(x.dueno) === sa(nombreRemitente(v)); }
+    return true;
+  }
+  function pasaOtro(x, salvo){ return Object.keys(F).every(function(k){ return k === salvo || pasaOtroFila(x, k, F[k]); }); }
   function soloCanal(){ return Object.keys(F).every(function(k){ return k === 'canal' || !F[k] || (k === 'atiende' && F[k] === 'todas'); }); }
   function otrosVisibles(q){
-    if (F.canal === 'whatsapp' || (!F.canal && !soloCanal()) || (F.canal && !soloCanal())) return [];
+    if (F.canal === 'whatsapp') return [];
     return otros.filter(function(x){
-      if (F.canal && x.canal !== F.canal) return false;
+      if (!pasaOtro(x)) return false;
       if (!q) return true;
       return (x.nombre + ' ' + x.empresa + ' ' + x.dueno + ' ' + (x.ult.contesto || '')).toLowerCase().indexOf(q) >= 0;
     });
@@ -661,11 +719,11 @@
   function pintarFiltros(){
     var base = datos.convs || [], filas = filasFiltro();
     $('filtros').innerHTML = filas.filter(function(f){ return f.ops.length; }).map(function(f){
-      var resto = base.filter(function(c){ return pasa(c, f.k); });
+      var resto = base.filter(function(c){ return pasa(c, f.k); }), restoO = otros.filter(function(x){ return pasaOtro(x, f.k); });
       return '<div class="cf-fila"><span class="fnom">' + esc(f.t) + ' <button class="ayuda' + (ayudaAbierta[f.k] ? ' on' : '') + '" data-ayuda="' + f.k + '" aria-label="Qué significa">i</button></span>' +
         (ayudaAbierta[f.k] ? '<div class="cf-ayuda">' + esc(f.ayuda) + '<br>' + f.ops.map(function(o){ return '<b>' + esc(o[1]) + ':</b> ' + esc(o[2]); }).join('<br>') + '</div>' : '') +
         '<div class="filtros">' + f.ops.map(function(o){
-          var n = f.k === 'canal' && o[0] !== 'whatsapp' ? otros.filter(function(x){ return x.canal === o[0]; }).length : resto.filter(function(c){ return pasaFila(c, f.k, o[0]); }).length;
+          var n = (f.k === 'canal' && o[0] !== 'whatsapp' ? 0 : resto.filter(function(c){ return pasaFila(c, f.k, o[0]); }).length) + (o[0] === 'whatsapp' ? 0 : restoO.filter(function(x){ return pasaOtroFila(x, f.k, o[0]); }).length);
           var on = F[f.k] === o[0];
           return '<button data-k="' + f.k + '" data-v="' + esc(o[0]) + '" data-tip="' + esc(o[2]) + '" class="' + (on ? 'on' : '') + (n ? '' : ' cero') + '">' + esc(o[1]) + ' (' + n + ')</button>';
         }).join('') + '</div></div>';
@@ -1677,7 +1735,16 @@
     aviso.querySelector('button').onclick = function(){ aviso.remove(); };
     document.body.appendChild(aviso);
   }
-  if (!K) { $('estado').textContent = 'Falta la clave en la liga (?k=…)'; $('items').innerHTML = '<div class="vacio">Abre el portal con la liga completa que incluye la clave.</div>'; }
+  if (!K) {
+    $('estado').textContent = 'Falta la clave del portal';
+    $('items').innerHTML = avisoWa();
+    document.addEventListener('click', function(e){
+      if (!e.target.closest || !e.target.closest('#pegaKb')) return;
+      var v = $('pegaK').value.trim(), m = /[?&]k=([^&\s#]+)/.exec(v), k = m ? decodeURIComponent(m[1]) : (/^[a-f0-9]{16,}$/i.test(v) ? v : '');
+      if (!k) { $('pegaKm').textContent = 'Ese texto no trae la clave. Pega la liga completa (lleva «?k=»).'; $('pegaK').focus(); return; }
+      try { localStorage.setItem('gr_wa_k', k); } catch (x) {} e.target.textContent = 'Entrando…'; location.reload();
+    });
+  }
   else { cargar().then(function(){ if ((datos.numeros || []).some(function(n){ return n.hootsuite; })) actualizar(); }); cargarConf(); cargarOpor(); }
   // LinkedIn y correo se cargan por su cuenta (no dependen de que cargue WhatsApp ni de la clave).
   cargarOtros().catch(function(e){ console.warn('LinkedIn y correo no cargaron', e); });
