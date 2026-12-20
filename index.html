@@ -792,6 +792,7 @@ html.gr-embed .tabs, html.gr-embed .ftr { display:none !important; }
   <nav class="tabs" id="tabs">
     <button class="tab" data-tab="calidad">Calidad del CRM</button>
     <button class="tab active" data-tab="recap">Recap</button>
+    <button class="tab" data-tab="midia">Mi día</button>
     <button class="tab" data-tab="overview">Overview</button>
     <button class="tab" data-tab="pipeline">Pipeline</button>
     <button class="tab" data-tab="won">Won</button>
@@ -810,6 +811,7 @@ html.gr-embed .tabs, html.gr-embed .ftr { display:none !important; }
   <main id="panels">
     <section class="panel" id="p-calidad"></section>
     <section class="panel active" id="p-recap"><div class="loading">Cargando datos en vivo…</div></section>
+    <section class="panel" id="p-midia"></section>
     <section class="panel" id="p-overview"></section>
     <section class="panel" id="p-pipeline"></section>
     <section class="panel" id="p-won"></section>
@@ -1006,6 +1008,7 @@ var GR_AYUDA_FIJA={
     'pipeline.citas':'Citas por el día en que se llevan a cabo, con los mismos filtros y fecha de abajo: es el mismo número que la fila Cita. Nuevas: Discovery, la primera cita con el prospecto. Siguientes pasos: ya hubo una cita antes o ya es cliente. Toca el recuadro para ver la lista.',
     'pipeline.f.resp':'Quien lleva la cuenta. Es un campo de cada oportunidad: nace igual al líder del producto y se puede cambiar en la ficha.',
     'pipeline.f.fecha':'Se aplica al día en que se lleva a cabo la cita, con cualquier opción de Cita. Con Sin cita registrada se aplica al día en que se creó la oportunidad. Próximos 7 y 30 días sirven para ver las citas que vienen.',
+    'pipeline.f.llego':'La etiqueta de la respuesta que creó la oportunidad (Interested, Meeting booked, Forwarded, Introduction, Circle back) o, si nació por aperturas, Open+3 con su tipo de interés. Se guarda al nacer y no cambia. «Sin señal» son clientes, renovaciones, referidos, eventos y oportunidades anteriores al motor.',
     'pipeline.f.cita':'Citas por el día en que se llevan a cabo. Con un rango de fechas, Todas son todas las citas del rango (agendadas, realizadas y no realizadas, de cualquier etapa, Discovery o Siguientes pasos) y es la suma de las tres. Cuenta igual que el recuadro Citas. Sin cita registrada: oportunidades sin ninguna cita, por el día en que se crearon.',
     'pipeline.f.faltan':'Oportunidades a las que les falta Producto, Responsable, origen, tipo o partner.',
     'pipeline.f.acciones':'Completar datos de todas: el motor llena lo que está vacío en todas las oportunidades; nunca cambia lo que ya tiene valor.',
@@ -1747,7 +1750,7 @@ let recapFilters = {
 };
 // ===== Estado unificado de filtros (homologado) =====
 var FILT = {
-  pipeline:   { persona:'Todos', lider:'ALL', apoyo:'ALL', tiempo:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', stage:'ALL', monto:0, excludeP:false, nueva:'ALL', cierre:'ALL', fcampo:'creacion', fper:'todo', fdesde:'', fhasta:'', faltan:false, cita:'ALL' },
+  pipeline:   { persona:'Todos', lider:'ALL', apoyo:'ALL', tiempo:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', stage:'ALL', monto:0, excludeP:false, nueva:'ALL', cierre:'ALL', fcampo:'creacion', fper:'todo', fdesde:'', fhasta:'', faltan:false, cita:'ALL', llego:'ALL' },
   pendientes: { persona:'Todos', lider:'ALL', apoyo:'ALL', stage:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', sort:'urgency', nueva:'ALL', fper:'todo', fdesde:'', fhasta:'', q:'' },
   alertas:    { persona:'Todos', lider:'ALL', apoyo:'ALL', tiempo:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', stage:'ALL', monto:0, categoria:'ALL', accion:'ALL', sort:'monto_desc', q:'' },
   recap:      { persona:'Todos', grupo:'ALL', prod:'ALL' }
@@ -2077,6 +2080,7 @@ function renderCurrentTab() {
   }
   const renderers = {
     recap: renderRecap,
+    midia: function(){ if (typeof renderMiDia === 'function') renderMiDia(); },
     overview: renderOverview,
     pipeline: renderPipeline,
     won: renderWon,
@@ -2996,6 +3000,7 @@ function grPipePasa(d, excepto){ var f=FILT.pipeline, ex=function(k){ return exc
   if(!ex('apoyo') && f.apoyo && f.apoyo!=='ALL'){ var ap=grApoyoDe(d); if(f.apoyo==='SIN'){ if(ap.length) return false; } else if(ap.indexOf(f.apoyo)<0) return false; }
   if(!ex('tiempo') && f.tiempo && f.tiempo!=='ALL' && !grTiempoDe(d,f.tiempo)) return false;
   if(!ex('prod') && f.prod && f.prod!=='ALL' && prodOficial(d.prod)!==prodFiltroValor(f.prod)) return false;
+  if(!ex('llego') && f.llego && f.llego!=='ALL' && typeof grLlegoPasa==='function' && !grLlegoPasa(d,f.llego)) return false;
   var ci=ex('cita')?'ALL':(f.cita||'ALL'), rg=ex('fecha')?null:grRangoPipe();
   if(ci==='sin'){ if(grCitasDe(d).length) return false; if(rg){ var vc=grDiaDe(d.createdate); if(!vc||vc<rg[0]||vc>rg[1]) return false; } }
   else if((ci!=='ALL'||rg) && !grCitasEnRango(d,rg,ci).length) return false;
@@ -3016,6 +3021,8 @@ function grPipeFiltrosHTML(pool){
   stageOrder().filter(function(x){ return GR_ETAPAS_VENTAS_().indexOf(String(x.id))>=0; }).forEach(function(x){ var n=cuenta('etapa',function(d){ return String(d.stage)===String(x.id); }); if(n||f.stage===x.label) et+=chip('stage',x.label,x.label,n); });
   stageOrderK().filter(function(x){ return GR_ETAPAS_PROSP_().indexOf(String(x.id))<0 && GR_ETAPAS_VENTAS_().indexOf(String(x.id))<0; }).forEach(function(x){ var n=cuenta('etapa',function(d){ return String(d.stage)===String(x.id); }); if(n) et+=chip('stage',x.label,x.label,n); });
   H+=fila('Etapa','comun.f.etapa',et);
+  // 20dic2026 (Mike): Cómo llegó, con las etiquetas de la respuesta que creó la oportunidad y Open+3 por tipo de interés.
+  if(typeof grLlegoFila==='function'){ try{ H+=grLlegoFila(cuenta, chip, fila); }catch(e){ console.warn('Cómo llegó', e); } }
   // Responsable
   var resp=chip('persona','Todos','Todos',cuenta('persona',function(){return true;}));
   var nombresR={}; (((pipeCfg()||{}).equipo)||[]).forEach(function(p){ if(p&&p.nombre) nombresR[p.nombre]=1; }); pool.forEach(function(d){ var r=grRespDe(d); if(r) nombresR[r]=1; });
@@ -8138,6 +8145,7 @@ if(!window.__MT_INIT__){
 /* =================== FIN PESTANA METRICAS =================== */
 
 </script>
+<script src="/midia.js?v=20261220a"></script>
 </body>
 </html>
 
