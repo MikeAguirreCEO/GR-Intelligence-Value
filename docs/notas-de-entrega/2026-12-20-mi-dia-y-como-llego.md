@@ -25,3 +25,11 @@ Cero procesos nuevos, cero IA, cero llamadas extra: se calcula en el navegador c
 - Mi día: 77 por atender (Martha 31, Daniel 25, Migue 14, Mike 7). Circle back aparcados hasta 12-ene no aparecen.
 - Pipeline › Circle back: 12 abiertas. Abrir abre la ficha. 390 px: sin desbordes, botones de 40 px, letra de 14 px.
 - Corrección en la prueba: `gr_fecha_retomar` llega como número (segundos); se convierte a día antes de comparar.
+
+## Segunda parte: en el motor de conversaciones (/gr/whatsapp)
+
+Mike: «donde necesitamos estos filtros es en el sitio del motor de conversaciones». El portal ya tenía el filtro «Señal»
+(Open+3 y etiquetas de Amplemarket) en Conversaciones, y su Pipeline es el del tablero en un marco, así que «Cómo llegó» ya
+salía ahí. Se agrega la pestaña **Mi día** en el portal con `/?embed=midia` (una sola versión para los dos sitios) y
+`?tab=midia` abre directo en ella. En Mi día el filtro se llama «A cargo de» para no confundirse con «Quién atiende»
+(bot o persona) de Conversaciones.

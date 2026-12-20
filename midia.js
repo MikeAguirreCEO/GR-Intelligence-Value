@@ -170,7 +170,7 @@ function grMdFila(it) {
     + '<div class="md-sub">' + (c.nombre ? grEsc(c.nombre) + (c.puesto ? ' · ' + grEsc(c.puesto) : '') : grEsc(d.name)) + '</div>'
     + '<div class="md-tags"><span class="md-tag md-tag-l" title="' + grEsc(GR_LLEGO_AYUDA[it.k] || '') + '">' + grEsc(grLlegoCorto(it.k)) + '</span>'
     + '<span class="md-tag">' + grEsc(grStageLabel(d)) + '</span>' + grMdSem(d)
-    + '<span class="md-tag md-tag-q" title="Quién atiende">' + grEsc(it.quien) + '</span>'
+    + '<span class="md-tag md-tag-q" title="A cargo de">' + grEsc(it.quien) + '</span>'
     + (d.amount ? '<span class="md-tag">' + fmtK(d.amount) + '</span>' : '') + '</div>'
     + '<div class="md-why">' + grEsc(it.motivo) + (it.t && it.t.title ? ' · ' + grEsc(String(it.t.title).slice(0, 90)) : '') + '</div></div>'
     + '<div class="md-acc"><button class="md-btn-p" onclick="abrirEditarDealGR(\'' + d.id + '\')">Abrir</button>'
@@ -202,7 +202,7 @@ function renderMiDia() {
   var h = '<div class="section md-wrap">'
     + '<div class="md-head"><div><div class="md-h1">Mi día</div><div class="md-h2">' + grEsc(hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)) + ' · ' + vis.length + (vis.length === 1 ? ' oportunidad por atender' : ' oportunidades por atender') + (urg ? ' · ' + urg + ' vencen hoy o antes' : '') + '</div></div>'
     + '<div class="md-h3">De arriba hacia abajo: lo primero es lo que más dinero arriesga. La prospección la atiende ' + GR_PROSP_QUIEN + ', aunque la señal haya llegado a otro buzón; la venta, su responsable.</div></div>'
-    + '<div class="md-filt"><span class="md-fl">Quién atiende</span>' + qs + '</div>'
+    + '<div class="md-filt"><span class="md-fl">A cargo de</span>' + qs + '</div>'
     + '<div class="md-filt"><span class="md-fl">Cómo llegó</span>' + ls + '</div>';
   if (!vis.length) {
     h += '<div class="md-empty">' + (todos.length ? 'Con estos filtros no hay nada pendiente hoy. Elige «Todo el equipo» y «Todas» para ver el día completo.' : 'Nada pendiente hoy: ninguna oportunidad tiene tarea vencida, cita hoy ni cierre en 7 días. Aprieta «Actualizar» si acabas de cambiar algo en HubSpot.') + '</div>';
