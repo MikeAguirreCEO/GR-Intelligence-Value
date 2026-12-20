@@ -71,7 +71,7 @@ function grLlegoFila(cuenta, chip, fila) {
   GR_LLEGO_OPC.forEach(function (o) {
     if (o[0] === 'open3:interes_maduro' && (nO || f.llego === 'open3')) h += chip('llego', 'open3', 'Open+3 (todas)', nO);
     var n = cuenta('llego', function (d) { return grLlegoDe(d) === o[0]; });
-    if (n || f.llego === o[0]) h += chip('llego', o[0], o[1], n, grAyAttr(GR_LLEGO_AYUDA[o[0]] || ''));
+    if (n || f.llego === o[0]) h += chip('llego', o[0], grLlegoCorto(o[0]), n, grAyAttr(GR_LLEGO_AYUDA[o[0]] || ''));
   });
   return fila('Cómo llegó', 'pipeline.f.llego', h);
 }
@@ -258,7 +258,7 @@ function grMdRendimientoHTML() {
     + '.md-h2{font-size:14px;color:var(--text-dim,#9CA3AF);margin-top:2px}'
     + '.md-h3{font-size:14px;color:var(--text-dim,#9CA3AF);max-width:560px;line-height:1.45}'
     + '.md-filt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}'
-    + '.md-fl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim,#9CA3AF);font-weight:700;margin-right:4px;min-width:96px}'
+    + '.md-fl{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim,#9CA3AF);font-weight:700;margin-right:4px;min-width:96px}'
     + '.md-chip{min-height:40px;font-size:14px}'
     + '.md-grupo{margin-top:18px;border:1px solid var(--border,#2A3142);border-radius:12px;padding:12px;background:rgba(255,255,255,.015)}'
     + '.md-gt{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}'
@@ -284,7 +284,7 @@ function grMdRendimientoHTML() {
     + '.md-mas{width:100%;margin-top:8px;min-height:40px;font-size:14px}'
     + '.md-empty{padding:18px;border:1px dashed #374151;border-radius:12px;color:var(--text-dim,#9CA3AF);font-size:14px;margin-top:12px}'
     + '.md-tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}'
-    + '.md-tbl{font-size:14px;min-width:720px}'
+    + '.md-tbl{font-size:14px;min-width:760px}.md-tbl th,.md-tbl td{font-size:14px}'
     + '@media (max-width:600px){.md-acc{width:100%}.md-btn-p{flex:1}.md-fl{min-width:100%}}';
   var s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
 })();
