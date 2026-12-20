@@ -547,6 +547,8 @@
       try { if (datos) pintarLista(); } catch (e) { console.warn('pintarLista', e); }
     });
   }
+  // 20-dic-2026: la señal solo se muestra si es de DUO. Hasta hoy el proceso tomaba un pedazo del nombre de una secuencia con guion («+5,000 - 10,001 2.0») como señal; las respuestas guardadas antes del arreglo así no la muestran.
+  function senalValida(f){ var s = String((f && f.senal) || '').trim(), sec = String((f && f.secuencia) || ''), cab = sec.split(/\s[–-]\s/)[0] || ''; if (!s) return ''; if (/^(Interactuó|Publicó|Cambió de trabajo|Está contratando|Lo ascendieron)/.test(s)) return s; return (/,/.test(cab) && !/_/.test(cab)) ? s : ''; }
   function otro(id){ return otros.find(function(x){ return x.id === id; }); }
   // 20-dic-2026 (Mike: «los filtros no están funcionando»): cada respuesta de LinkedIn o correo se liga a su oportunidad
   // abierta por el correo o el LinkedIn del contacto, y pasa por los mismos filtros que WhatsApp. Lo que es solo de
@@ -630,7 +632,7 @@
     var x = otro(id); if (!x) return;
     sel = id; $('app').classList.add('abierto'); pintarLista();
     var f = x.ult, op = x.canal === 'correo' ? 'Respuestas correo' : 'LinkedIn';
-    var origen = [f.secuencia ? 'Campaña: ' + f.secuencia : '', f.senal ? 'Señal: ' + f.senal : ''].filter(Boolean).join(' · ');
+    var origen = [f.secuencia ? 'Campaña: ' + f.secuencia : '', senalValida(f) ? 'Señal: ' + senalValida(f) : ''].filter(Boolean).join(' · ');
     var html = '<div class="chatcab"><div class="quien"><span class="n"><button class="btn sec volver" id="volver">←</button>' + esc(x.nombre) + '</span>' +
       '<span class="m">' + esc([x.puesto, x.empresa, f.pais].filter(Boolean).join(' · ')) + '</span>' +
       '<span class="m">Canal de la conversación: <b>' + NOMBRE_CANAL[x.canal] + '</b> · Canal de origen: <b>' + (x.canal === 'correo' ? 'Correo (secuencia o señal de DUO)' : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +

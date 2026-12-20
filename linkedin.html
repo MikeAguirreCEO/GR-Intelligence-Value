@@ -75,6 +75,8 @@
 <script>
 (function(){
   var BASE = 'https://mikea.app.n8n.cloud/webhook/';
+  // 20-dic-2026: la señal solo se muestra si es de DUO. Hasta hoy el proceso tomaba un pedazo del nombre de una secuencia con guion («+5,000 - 10,001 2.0») como señal; las respuestas guardadas antes del arreglo así no la muestran.
+  function senalValida(f){ var s = String((f && f.senal) || '').trim(), sec = String((f && f.secuencia) || ''), cab = sec.split(/\s[–-]\s/)[0] || ''; if (!s) return ''; if (/^(Interactuó|Publicó|Cambió de trabajo|Está contratando|Lo ascendieron)/.test(s)) return s; return (/,/.test(cab) && !/_/.test(cab)) ? s : ''; }
   var K = new URLSearchParams(location.search).get('k') || '';   // sin clave; si una liga trae ?k= se manda igual
   // Canal (5 nov 2026): la misma pagina sirve para las respuestas de correo con ?canal=correo (pestaña Respuestas correo
   // del portal de WhatsApp). Sale del Gmail de cada quien, en el mismo hilo; LinkedIn sigue igual.
@@ -221,7 +223,7 @@
     h += '<div class="cab"><div><h3>' + (f.linkedin_url ? '<a href="' + esc(f.linkedin_url) + '" target="_blank" rel="noopener">' + esc(f.prospecto || 'Sin nombre') + '</a>' : esc(f.prospecto || 'Sin nombre')) + '</h3><div class="sub">' + (quien || 'Sin puesto ni empresa en Amplemarket') + '</div>' + (CO && f.correo_prospecto ? '<div class="sub">' + esc(f.correo_prospecto) + (f.asunto ? ' · «' + esc(f.asunto) + '»' : '') + '</div>' : '') + '</div>' +
       '<div class="chips">' + est + (f.oportunidad ? '<span class="etq opo">Oportunidad</span>' : '') + '<span class="etq" title="Categoría que puso el bot">' + esc(nombreCat(f.categoria)) + '</span><span class="etq" title="Cuándo contestó">' + esc(fecha(f.recibido_ts)) + '</span></div></div>';
     h += '<div class="chips">' + (f.producto ? '<span class="etq" title="Producto (sale del nombre de la secuencia o de lo que se le escribió)">' + esc(f.producto) + '</span>' : '') +
-      (f.senal ? '<span class="etq" title="Señal de la secuencia">' + esc(f.senal) + '</span>' : '') + '<span class="etq" title="Secuencia de Amplemarket">' + esc(f.secuencia || 'Sin secuencia') + '</span></div>';
+      (senalValida(f) ? '<span class="etq" title="Señal de la secuencia">' + esc(senalValida(f)) + '</span>' : '') + '<span class="etq" title="Secuencia de Amplemarket">' + esc(f.secuencia || 'Sin secuencia') + '</span></div>';
     h += '<div class="bloque"><span class="t">Lo que contestó ' + ay(CO ? 'Lo nuevo que escribió en su correo, sin la cita de nuestro correo ni su firma.' : 'Texto tal cual lo escribió la persona en LinkedIn.') + '</span><div class="contesto">' + esc(f.contesto) + '</div></div>';
     h += '<details class="hist" data-id="' + esc(f.evento_id) + '"><summary>Ver todo el hilo</summary><pre>Cargando…</pre></details>';
     if (f.gancho) h += '<div class="bloque"><span class="t">Gancho ' + ay('Qué de su perfil o de la señal usó el bot para personalizar.') + '</span><div class="sub">' + esc(f.gancho) + '</div></div>';
