@@ -33,3 +33,15 @@ Mike: «donde necesitamos estos filtros es en el sitio del motor de conversacion
 salía ahí. Se agrega la pestaña **Mi día** en el portal con `/?embed=midia` (una sola versión para los dos sitios) y
 `?tab=midia` abre directo en ella. En Mi día el filtro se llama «A cargo de» para no confundirse con «Quién atiende»
 (bot o persona) de Conversaciones.
+
+## Tercera parte: filtros de Conversaciones en cero (captura de Mike, 14:31)
+
+- Causa 1: el portal leía la clave solo de la liga (?k=). La liga sin clave que se le dio a Mike dejó WhatsApp sin cargar y
+  todos los conteos en 0. Ahora la clave se recuerda en el navegador (`gr_wa_k`); si falta, el portal pide pegar la liga; si la
+  clave deja de ser válida, se olvida.
+- Causa 2: con cualquier filtro, las respuestas de LinkedIn y correo desaparecían y no contaban (código de nov). Ahora cada
+  una se liga a su oportunidad abierta por correo o LinkedIn y pasa por Producto, Etapa, Señal, Origen, Canal y Quién envió
+  la campaña (sin acentos). Lo que es solo de WhatsApp (ventana, toques, plantillas, bot) no les aplica.
+- Verificado en vivo sin clave en la liga: 446 conversaciones; Blindaje Digital 7.
+- HubSpot: 10 oportunidades de respuesta quedaron con Tipo de señal = Reply (por la edición del tablero, confirmado por HubSpot).
+- Pintaando (whatsapp-portal/portal.html) lee la clave igual: tiene la causa 1. Se propone a Mike; no se cambió.
