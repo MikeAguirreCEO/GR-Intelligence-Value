@@ -45,3 +45,9 @@ salía ahí. Se agrega la pestaña **Mi día** en el portal con `/?embed=midia` 
 - Verificado en vivo sin clave en la liga: 446 conversaciones; Blindaje Digital 7.
 - HubSpot: 10 oportunidades de respuesta quedaron con Tipo de señal = Reply (por la edición del tablero, confirmado por HubSpot).
 - Pintaando (whatsapp-portal/portal.html) lee la clave igual: tiene la causa 1. Se propone a Mike; no se cambió.
+
+## Parte 4 (18:45)
+
+- Señal falsa oculta en portal y LinkedIn para respuestas guardadas antes del arreglo (c3c49e0).
+- «Cómo llegó» devuelto al valor de origen en 3 oportunidades Open+3 (ver aviso en Motor-REA-Base).
+- Pendiente: conectar el campo de origen (DUO, secuencia, AI Sniper) cuando Mike lo cree.
