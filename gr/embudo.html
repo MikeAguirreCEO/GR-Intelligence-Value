@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Embudo por origen | Great Revenue</title>
+</head>
+<body>
+<script>
+// Embudo por origen de Great Revenue: intelligence.greatrevenue.com/gr/embudo (20-dic-2026).
+// La pagina vive una sola vez en /embudo.html: un cambio al portal se publica solo ahi.
+fetch('/embudo.html', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('pagina'); return r.text(); }).then(function (h) { document.open(); document.write(h); document.close(); }).catch(function () { document.body.innerHTML = '<p style="font-family:Arial;padding:24px">No se pudo abrir el embudo por origen. Revisa tu internet y recarga la página.</p>'; });
+</script>
+</body>
+</html>
