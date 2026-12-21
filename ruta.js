@@ -7,13 +7,14 @@
 //   /<clave>/responder editar y enviar la respuesta a un prospecto desde el aviso (lleva ?k=; hoy Itera)
 //   /<clave>/icp-aws  perfil de cliente ideal de AWS (lleva ?t=, la clave del tablero; hoy Itera)
 //   /<clave>/objetivo-aws  lista objetivo de AWS con match al ICP, nube y campeones (lleva ?t=; hoy Itera)
+//   /<clave>/embudo   embudo por origen: DUO, Sequence y AI Sniper (clave del tablero; hoy solo GR, 20-dic-2026)
 //   /aws/  sitio de AWS · Itera (18-dic-2026): inicio propio; /aws/portal abre el portal de la unidad ITERA_AWS y
 //          /aws/icp-aws y /aws/objetivo-aws usan la misma clave del tablero de Itera.
 //          /aws/pipeline (19-dic-2026) abre el tablero de la unidad AWS con su propia clave.
 // La pagina de cada ruta es la misma para todas las companias; esta pieza la carga sin cambiar la direccion.
 (function () {
   if (/^\/aws\/?(index\.html)?$/.test(location.pathname)) { cargar('/aws.html'); return; }
-  var m = /^\/([a-z0-9]+)\/(portal|tablero|pipeline|marca|conectar|whatsapp|conocimiento|minuta|responder|icp-aws|objetivo-aws)\/?$/.exec(location.pathname);
+  var m = /^\/([a-z0-9]+)\/(portal|tablero|pipeline|marca|conectar|whatsapp|conocimiento|minuta|responder|icp-aws|objetivo-aws|embudo)\/?$/.exec(location.pathname);
   function cargar(url) {
     fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(function (html) { document.open(); document.write(html); document.close(); })
@@ -40,6 +41,7 @@
   if (pagina === 'responder') return cargar('/responder.html');
   if (pagina === 'icp-aws') return cargar('/icp-aws.html');
   if (pagina === 'objetivo-aws') return cargar('/objetivo-aws.html');
+  if (pagina === 'embudo') return cargar('/embudo.html');
   // Tablero: la pagina propia de la compania (la crea el alta; si la compania tiene tablero propio, esa pagina lo carga).
   return cargar('/' + clave + '.html');
 })();

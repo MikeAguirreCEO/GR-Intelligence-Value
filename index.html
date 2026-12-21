@@ -801,6 +801,7 @@ html.gr-embed .tabs, html.gr-embed .ftr { display:none !important; }
     <button class="tab" data-tab="alertas">Alertas <span class="badge-red" id="alerts-count">—</span></button>
     <button class="tab" data-tab="prospeccion">Prospección</button>
     <button class="tab" data-tab="amplemarket">Amplemarket</button>
+    <a class="tab" href="/gr/embudo" style="text-decoration:none">Embudo por origen</a>
     <button class="tab" data-tab="forecast">Forecast</button>
     <button class="tab" data-tab="metricas">Métricas</button>
     <button class="tab" data-tab="icp">ICP</button>
@@ -6957,7 +6958,7 @@ function renderForecast() {
 
 // --- INIT ---
 function init() {
-  $$('.tab').forEach(btn => {
+  $$('.tab[data-tab]').forEach(btn => { // 20-dic-2026: las pestañas que son liga (Embudo por origen) no cambian de panel
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
   $('#btn-refresh').addEventListener('click', loadDataFresco);
