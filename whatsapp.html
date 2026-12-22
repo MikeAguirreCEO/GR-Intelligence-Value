@@ -288,7 +288,7 @@
   <aside class="lista">
     <div class="cab">
       <div class="fila"><h1>Conversaciones</h1><span class="estado" id="estado">Cargando…</span></div>
-      <div class="botones"><button class="b-act" id="actualizar" data-tip="Trae los mensajes nuevos y lo último de HubSpot">↻ Actualizar</button><button class="b-nuevo" id="nuevo" data-tip="Escribirle a alguien que no está en la lista. Se manda con una plantilla aprobada">+ Nuevo contacto</button></div>
+      <div class="botones"><button class="b-act" id="actualizar" data-tip="Trae los mensajes nuevos, lo último de HubSpot y las citas. El portal no se actualiza solo: usa este botón">↻ Actualizar</button><button class="b-nuevo" id="nuevo" data-tip="Escribirle a alguien que no está en la lista. Se manda con una plantilla aprobada">+ Nuevo contacto</button></div>
       <input class="buscar" id="buscar" placeholder="Buscar nombre, número o texto" autocomplete="off">
       <div class="fpanel cerrado" id="fpanel">
         <div class="fcab"><button class="ftog" id="ftog" data-tip="Muestra u oculta los filtros">Filtros ▸</button><span class="fres" id="fres"></span><button class="flimpiar" id="flimpiar" data-tip="Quita todos los filtros y vuelve a Todas">Limpiar</button></div>
@@ -318,7 +318,7 @@
   var abrirPlantillaDesde = '';
   var pendiente = null;
   var EMOJIS = ['😊','😀','😉','🙂','😅','🤔','👍','👏','🙌','🙏','🤝','👋','💪','🎉','✅','❌','⭐','🔥','💡','📌','📎','📅','⏰','📞','📧','💬','📊','📈','🚀','🎯','💼','🏢'];
-  var sel = null, filtro = 'todas', plantillas = {}, ocupado = false, syncTimer = null;
+  var sel = null, filtro = 'todas', plantillas = {}, ocupado = false, actualizando = false;
   var conf = null, confTipo = '';
   var F = { atiende: 'todas', ventana: '', linea: '', etapa: '', senal: '', origen: '', canal: '', toque: '', resultado: '', plantilla: '', firma: '' }, ayudaAbierta = {};
   var opor = null, oporF = { fase: '', linea: '', persona: '', wa: '', pend: false, sem: '', origen: '', senal: '', monto: '', cierre: '', nuevas: '', tipo: '', q: '' };
@@ -373,27 +373,32 @@
       }); });
   }
 
-  // Actualizar: muestra lo que hay y, si algun numero tambien esta en Hootsuite, pide traer lo que se
-  // contesto desde alla y vuelve a cargar UNA vez unos segundos despues. Nada corre solo.
+  // Actualizar (22-dic-2026, Manuel: «que solo se actualice cuando demos el botón»): es lo único que vuelve a leer el portal.
+  // Si algún número también está en Hootsuite, primero trae lo que se contestó desde allá (espera 15 s como máximo) y después
+  // carga todo UNA vez: WhatsApp, LinkedIn, correo, HubSpot y citas, sin las esperas que evitan lecturas repetidas.
   function actualizar(){
-    var p = cargar();
-    if (!(datos.numeros || []).some(function(n){ return n.hootsuite; })) return p;
-    api('sync').catch(function(){});
-    $('estado').textContent = 'Trayendo respuestas de Hootsuite…';
-    clearTimeout(syncTimer); syncTimer = setTimeout(cargar, 15000);
-    return p;
+    if (ocupado || actualizando) return Promise.resolve();
+    actualizando = true; $('actualizar').disabled = true;
+    perdidasTs = 0; recientesTs = 0; citasTs = 0;
+    var antes = Promise.resolve();
+    if (((datos && datos.numeros) || []).some(function(n){ return n.hootsuite; })) {
+      $('estado').textContent = 'Trayendo respuestas de Hootsuite…';
+      antes = Promise.race([api('sync').catch(function(){}), new Promise(function(ok){ setTimeout(ok, 15000); })]);
+    }
+    return antes.then(function(){ return Promise.all([cargar(), cargarOpor().then(cargarPerdidas)]); })
+      .finally(function(){ actualizando = false; $('actualizar').disabled = false; });
   }
 
-  function cargar(){
+  // alAbrir: la primera carga; LinkedIn, correo y HubSpot se piden aparte al final de la página.
+  function cargar(alAbrir){
     if (ocupado) return Promise.resolve(); ocupado = true;
     $('estado').textContent = 'Actualizando…'; $('actualizar').disabled = true;
     return api('cargar').then(function(j){
       errorWa = ''; datos = j; $('estado').textContent = 'Actualizado ' + hora(Math.floor(Date.now()/1000));
       pintarLista(); if (sel) pintarChat(false);
-      cargarOtros().catch(function(){});
-      if (opor) cargarPerdidas();
+      if (!alAbrir) cargarOtros().catch(function(){});
     }).catch(function(e){ $('estado').textContent = e.message; errorWa = e.message; try { pintarLista(); } catch (x) {} })
-      .finally(function(){ ocupado = false; $('actualizar').disabled = false; });
+      .finally(function(){ ocupado = false; $('actualizar').disabled = actualizando; });
   }
 
   function conv(w){ return datos.convs.find(function(c){ return c.wa_id === w; }); }
@@ -1986,7 +1991,8 @@
       try { localStorage.setItem('gr_wa_k', k); } catch (x) {} e.target.textContent = 'Entrando…'; location.reload();
     });
   }
-  else { cargar().then(function(){ if ((datos.numeros || []).some(function(n){ return n.hootsuite; })) actualizar(); }); cargarConf(); cargarOpor().then(cargarPerdidas); }
+  else { cargar(true); cargarConf(); cargarOpor().then(cargarPerdidas); }
+  // Al abrir se lee una sola vez; de ahí en adelante, solo con ↻ Actualizar o al enviar o guardar algo.
   // LinkedIn y correo se cargan por su cuenta (no dependen de que cargue WhatsApp ni de la clave).
   cargarOtros().catch(function(e){ console.warn('LinkedIn y correo no cargaron', e); });
 })();
