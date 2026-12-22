@@ -241,6 +241,9 @@
   .adjunto{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--texto);background:#fff;border:1px solid var(--borde);border-radius:8px;padding:6px 10px}
   .adjunto button{border:0;background:none;color:var(--mal);cursor:pointer;font-size:12.5px} .adjunto[hidden]{display:none}
   .ficha-op{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--borde);font-size:12px;color:var(--tenue);background:#fbfaff}
+  .etq.etapa.perdida{background:#eceef1;color:#4b5563}
+  .porque{border-bottom:1px solid var(--borde);border-left:4px solid #9ca3af;background:#f7f7f8;padding:8px 16px;font-size:12.5px;line-height:1.45;flex:0 0 auto;max-height:36vh;overflow:auto}
+  .porque summary{cursor:pointer;font-weight:650;font-size:13px} .porque p{margin:5px 0 0;overflow-wrap:anywhere} .porque .ojo{color:#8a3b00;font-weight:600}
   .ficha-op b{color:var(--texto);font-weight:600} .ficha-op a{color:inherit} .etq.toque{background:#efe7ff;color:#5b21b6} .etq.toque.mal{background:#fde8e8;color:#9b1c1c}
   .inicio{flex:1;display:flex;align-items:center;justify-content:center;color:var(--tenue);padding:24px;text-align:center}
   .modal{position:fixed;inset:0;background:rgba(10,20,17,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
@@ -388,6 +391,7 @@
       errorWa = ''; datos = j; $('estado').textContent = 'Actualizado ' + hora(Math.floor(Date.now()/1000));
       pintarLista(); if (sel) pintarChat(false);
       cargarOtros().catch(function(){});
+      if (opor) cargarPerdidas();
     }).catch(function(e){ $('estado').textContent = e.message; errorWa = e.message; try { pintarLista(); } catch (x) {} })
       .finally(function(){ ocupado = false; $('actualizar').disabled = false; });
   }
@@ -422,9 +426,101 @@
   function diez(t){ return String(t || '').replace(/\D/g, '').slice(-10); }
   function indexarTel(){
     idxTel = {};
-    ((opor && opor.oportunidades) || []).forEach(function(o){ o.contactos.forEach(function(ct){
+    conPerdidas().forEach(function(o){ o.contactos.forEach(function(ct){
       [ct.c10 || ct.cel10, ct.tel10].forEach(function(t){ if (t && !idxTel[t]) idxTel[t] = { o: o, c: ct }; });
     }); });
+  }
+  // Perdidas (22-dic-2026, Manuel): antes el portal solo conocía las abiertas y una perdida se veía «Sin oportunidad». Si la
+  // persona tiene una abierta, manda la abierta; si no, la perdida más reciente.
+  var perdidas = [], perdidasEstado = 'cargando', perdidasTs = 0, perdidasLeyendo = false;
+  function conPerdidas(){ return ((opor && opor.oportunidades) || []).concat(perdidas); }
+  function cargarPerdidas(){
+    if (perdidasLeyendo || (perdidasEstado === 'ok' && Date.now() - perdidasTs < 600000)) return Promise.resolve();
+    perdidasLeyendo = true;
+    var todas = [];
+    var pagina = function(after, n){
+      return fetch(BASE + 'gr-portal-oportunidades', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ k: K, perdidas: true, after: after }) })
+        .then(function(r){ return r.json(); }).then(function(j){
+          if (!j.ok) throw new Error(j.error || j.message || 'No se pudo leer HubSpot');
+          todas = todas.concat(j.oportunidades);
+          if (j.siguiente && n < 20) return pagina(j.siguiente, n + 1);
+        });
+    };
+    return pagina('', 1).then(function(){
+      todas = todas.filter(function(o){ return !/_INTERNO$/i.test(o.nombre); });
+      todas.forEach(function(o){ o.contactos.forEach(function(ct){ ct.cel = ct.celular || ct.telefono || ''; ct.c10 = diez(ct.cel); }); });
+      todas.sort(function(a, b){ return String(b.perdida.fecha).localeCompare(String(a.perdida.fecha)); });
+      perdidas = todas; perdidasEstado = 'ok'; perdidasTs = Date.now();
+    }).catch(function(e){
+      if (perdidasEstado !== 'ok') perdidasEstado = 'error';
+      toast('No se pudieron leer las oportunidades perdidas de HubSpot: ' + e.message);
+    }).then(function(){ perdidasLeyendo = false; indexarTel(); idxOtrosDe = null; if (datos) { pintarLista(); if (sel && conv(sel)) pintarChat(false); else if (sel) ponerPorqueOtro(null); } });
+  }
+  // Qué pasó con la conversación perdida: el motivo guardado en HubSpot y los hechos del chat. Reglas fijas, sin IA: lo que no
+  // consta se dice como tal. ms = [{ ts, cliente, texto, estado }] en orden; null si todavía no se tiene el hilo completo.
+  function diaMes(ts){ return ts ? fmt(ts, { day:'numeric', month:'long' }) : ''; }
+  function segs(f){ return Math.floor((Date.parse(f) || 0) / 1000); }
+  function recorta(t, n){ t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).trim() + '…' : t; }
+  function lista(a){ return a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]; }
+  function explicarPerdida(o, ms){
+    var p = o.perdida, o3 = o.o3, fin = segs(p.fecha), motivo = p.motivo, det = (o3 && o3.detalle) || '', titulo = '', que = [], ojo = [];
+    var antes = (ms || []).filter(function(m){ return m.ts <= fin + 43200; }), despues = (ms || []).filter(function(m){ return m.cliente && m.ts > fin + 43200; });
+    var suyos = antes.filter(function(m){ return m.cliente; }), suyo = suyos[suyos.length - 1], ultimo = antes[antes.length - 1];
+    var sinResp = /^Open\+3 sin respuesta/.test(motivo), dijoNo = /^Open\+3: dijo que no/.test(motivo), dias = (/día hábil (\d+)/.exec(det) || /día hábil (\d+)/.exec(motivo) || [])[1] || '10';
+    // Entregas de WhatsApp antes del cierre: «no contestó» solo se sostiene si los mensajes le llegaron.
+    var nuestros = antes.filter(function(m){ return !m.cliente && m.estado; }), leidos = nuestros.filter(function(m){ return m.estado === 'read'; }).length;
+    var llegaron = leidos + nuestros.filter(function(m){ return m.estado === 'delivered'; }).length, fallidos = nuestros.filter(function(m){ return String(m.estado).indexOf('fallido') === 0; }).length;
+    if (sinResp && /3 toques/.test(motivo)) {
+      titulo = 'No contestó';
+      var fechas = o3 ? [o3.t1, o3.t2, o3.t3].filter(Boolean).map(diaMes) : [];
+      que.push('Le mandamos 3 WhatsApp' + (fechas.length === 3 ? ' (' + lista(fechas) + ')' : '') + ' y no contestó ninguno.' + (nuestros.length ? ' Entregados: ' + llegaron + '; leídos: ' + leidos + '.' : '') + ' Al día hábil ' + dias + ' el sistema la pasó solo a Perdida.');
+    } else if (sinResp) {
+      titulo = 'No contestó';
+      que.push((nuestros.length && !llegaron ? 'No consta que le llegara ningún WhatsApp. ' : '') + 'El seguimiento siguió por ' + ((/sin respuesta por (.+?) al día/.exec(motivo) || [])[1] || 'correo') + ' y tampoco contestó. Llevaba ' + dias + ' días hábiles en Contactado y el sistema la pasó solo a Perdida' + (/Sale de/.test(det) ? ' y la sacó de la secuencia de correo' : '') + '.');
+    } else if (dijoNo) {
+      titulo = 'Dijo que no';
+      var no = suyos.filter(function(m){ return /ahora no|no me escribas|no me interesa|no gracias/i.test(m.texto); }).pop() || suyo;
+      que.push('Contestó «' + esc(recorta((o3 && o3.estado === 'no_interesa' && det) || (no && no.texto) || 'no', 200)) + '» por WhatsApp. El sistema ya no le manda más toques y la pasó solo a Perdida.');
+    } else if (motivo) {
+      var m1 = /^(.{8,110}?)[.:;](\s|$)/.exec(motivo);
+      titulo = m1 ? m1[1] : recorta(motivo, 90);
+      que.push('<b>Motivo escrito en HubSpot:</b> ' + esc(motivo));
+    } else if (p.motivo_lista) {
+      var clave = function(t){ return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_'); };
+      titulo = ((CAT.motivosPerdida || []).filter(function(x){ return clave(x.id) === clave(p.motivo_lista); })[0] || {}).label || p.motivo_lista;
+      que.push('<b>Motivo elegido de la lista:</b> ' + esc(titulo) + '. Nadie escribió más detalle.');
+    } else {
+      titulo = 'Falta el motivo';
+      que.push('La pasaron a Perdida sin escribir por qué.' + (ms ? ' Esto es lo que consta en el chat:' : ''));
+    }
+    if (suyo && !dijoNo) que.push('Lo último que escribió antes del cierre (' + diaMes(suyo.ts) + '): «' + esc(recorta(suyo.texto, 280)) + '»');
+    else if (ms && !suyo && !sinResp) que.push('No hay ningún mensaje suyo en este chat antes del cierre.');
+    if (suyo && ultimo && !ultimo.cliente && !dijoNo) que.push('Después le escribimos nosotros (último mensaje: ' + diaMes(ultimo.ts) + ') y ya no contestó aquí.');
+    if (sinResp && /3 toques/.test(motivo) && nuestros.length && llegaron < 3) ojo.push('Solo consta la entrega de ' + llegaron + ' de los 3 WhatsApp: «no contestó» no está bien sustentado.');
+    else if (fallidos && !llegaron && !sinResp) ojo.push('No consta que le llegara ningún WhatsApp nuestro.');
+    if (o3 && o3.estado === 'no_entregado' && det) ojo.push(esc(recorta(det, 260)));
+    var cortesia = suyo && !/\?/.test(suyo.texto) && (suyo.texto.length < 45 || /^(muchas |mil )?gracias\b/i.test(suyo.texto.trim()));
+    if (suyo && ultimo && ultimo.cliente && !dijoNo && !cortesia) ojo.push('Su último mensaje se quedó sin respuesta nuestra en este chat antes del cierre.');
+    if (sinResp && suyo) ojo.push('El sistema anotó «sin respuesta», pero aquí sí hay un mensaje suyo.');
+    if (despues.length) ojo.push('Escribió el ' + diaMes(despues[despues.length - 1].ts) + ', después de cerrada: revisa si conviene reabrirla.');
+    var rec = p.recorrido.map(function(x){ return (ETAPA_CORTA[x.id] || x.id) + ' (' + fmt(segs(x.fecha), { day:'numeric', month:'short' }) + ')'; });
+    return { titulo: titulo, fecha: fin, que: que, ojo: ojo, recorrido: rec };
+  }
+  var porqueAbierto = true;
+  function bloquePerdida(o, ms){
+    if (!o || !o.perdida) return '';
+    var x = explicarPerdida(o, ms), anio = fmt(x.fecha, { year:'numeric' }) !== fmt(Date.now() / 1000, { year:'numeric' }) ? ' de ' + fmt(x.fecha, { year:'numeric' }) : '';
+    return '<details class="porque"' + (porqueAbierto ? ' open' : '') + '><summary>Perdida el ' + diaMes(x.fecha) + anio + ' · ' + esc(x.titulo) + '</summary>' +
+      x.que.map(function(t){ return '<p>' + t + '</p>'; }).join('') + x.ojo.map(function(t){ return '<p class="ojo">Revisar: ' + t + '</p>'; }).join('') +
+      (x.recorrido.length ? '<p class="tenue">Etapas por las que pasó: ' + esc(x.recorrido.join(' → ')) + ' → Perdida</p>' : '') + '</details>';
+  }
+  document.addEventListener('toggle', function(e){ if (e.target.classList && e.target.classList.contains('porque')) porqueAbierto = e.target.open; }, true);
+  function msWa(c){ return c.msgs.filter(function(m){ return m.dir === 'entrante' || m.dir === 'saliente'; }).map(function(m){ return { ts: m.ts, cliente: m.dir === 'entrante', texto: m.texto || '(' + m.tipo + ')', estado: m.estado }; }).sort(function(a, b){ return a.ts - b.ts; }); }
+  // LinkedIn y correo: primero solo el motivo; con el hilo completo se agregan los hechos del chat.
+  function ponerPorqueOtro(ms){
+    var x = otro(sel), op = x && oporOtro(x), d = $('porqueOtro');
+    if (d) d.innerHTML = op ? bloquePerdida(op.o, ms || d.ms || null) : '';
+    if (d && ms) d.ms = ms;
   }
   function oporDe(c){ return idxTel[diez(c.wa_id)] || null; }
   function convDeTel(t){ return t ? datos.convs.find(function(c){ return diez(c.wa_id) === t; }) : null; }
@@ -593,7 +689,7 @@
     if (!opor) return null;
     if (idxOtrosDe !== opor) {
       idxOtrosMap = { co: {}, li: {} }; idxOtrosDe = opor;
-      (opor.oportunidades || []).forEach(function(o){ (o.contactos || []).forEach(function(ct){ if (ct.correo) idxOtrosMap.co[String(ct.correo).toLowerCase()] = { o: o, ct: ct }; if (ct.linkedin) idxOtrosMap.li[normLi(ct.linkedin)] = { o: o, ct: ct }; }); });
+      conPerdidas().reverse().forEach(function(o){ (o.contactos || []).forEach(function(ct){ if (ct.correo) idxOtrosMap.co[String(ct.correo).toLowerCase()] = { o: o, ct: ct }; if (ct.linkedin) idxOtrosMap.li[normLi(ct.linkedin)] = { o: o, ct: ct }; }); });
     }
     var op = null;
     x.filas.some(function(f){ op = (f.correo_prospecto && idxOtrosMap.co[String(f.correo_prospecto).toLowerCase()]) || (f.linkedin_url && idxOtrosMap.li[normLi(f.linkedin_url)]) || null; return !!op; });
@@ -652,7 +748,7 @@
       '<div class="etqs"><span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
       (x.pendiente ? '<span class="etq atender" data-tip="Hay una respuesta esperando aprobación">Por aprobar</span>' : '') +
       '<span class="etq" data-tip="Quién mandó la campaña; la respuesta sale de su ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + '">' + esc(x.dueno) + '</span>' +
-      (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + '</div></div></div>';
+      (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + ((oporOtro(x) || { o: {} }).o.perdida ? '<span class="etq etapa perdida">Perdida</span>' : '') + '</div></div></div>';
   }
   // El historial que guardo el bot viene como texto: «[2026-11-04] PROSPECTO: …» y «[2026-11-04] GR (Migue, correo): …».
   function burbujasHistorial(h){
@@ -674,9 +770,10 @@
       (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde se aprueba, edita o se marca No contestar">Ir a aprobar</button>' : '') + '</div></div>';
     html += x.fuera ? '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. Esta conversación no entró a la pestaña ' + op + '; se contesta desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + esc(x.dueno) + ' o en Amplemarket.</div>'
       : '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. La respuesta se aprueba en la pestaña ' + op + ' y sale ' + (x.canal === 'correo' ? 'del correo' : 'del LinkedIn') + ' de ' + esc(x.dueno) + '.</div>';
+    html += '<div id="porqueOtro" style="flex:0 0 auto"></div>';
     html += '<div class="aviso" id="hiloEstado" role="status" style="font-size:12px;color:var(--tenue)">Trayendo el hilo completo…</div>';
     html += '<div class="msgs" id="msgs"><div class="vacio">Cargando la conversación…</div></div>';
-    $('chat').innerHTML = html;
+    $('chat').innerHTML = html; ponerPorqueOtro(null);
     $('volver').onclick = function(){ sel = null; $('app').classList.remove('abierto'); pintarLista(); };
     if ($('irAprobar')) $('irAprobar').onclick = function(){ document.querySelector('#tabs [data-t="' + (x.canal === 'correo' ? 'rc' : 'li') + '"]').click(); };
     var ver = ++verHilo, vigente = function(){ return sel === id && ver === verHilo; }, enVivo = false;
@@ -718,6 +815,7 @@
       if (!j || !j.ok || !j.completo) return fallo('No se pudo traer el hilo completo de Amplemarket.', true);
       enVivo = true;
       pintar(burbujasHilo(x, j.mensajes));
+      ponerPorqueOtro(j.mensajes.map(function(m){ return { ts: segs(m.fecha), cliente: m.cliente, texto: m.texto, estado: '' }; }));
       $('hiloEstado').textContent = 'Conversación completa · ' + j.mensajes.length + (j.mensajes.length === 1 ? ' mensaje' : ' mensajes') + ' · leída a las ' + hora(Date.now() / 1000);
     }).catch(function(){ fallo('No se pudo traer el hilo completo de Amplemarket.', true); });
   }
@@ -744,6 +842,7 @@
   var FALLO_TOQUE = [];
   // Etiquetas de las listas (catalogo unico; se llenan en armarListas).
   var COMO_LLEGO = {}, TIPO_INTERES = {}, CAMINO = {}, CANAL = {}, TIPO_OP = {}, PARTNER = {}, ETAPA_CORTA = {}, TIP_ETAPA = {};
+  var ETAPA_PERDIDA = '1092009814';
   function filasFiltro(){
     // 18-dic (E-1): todas las etapas en el orden del catálogo, Reply incluido (antes se ocultaba).
     var et = (opor && opor.etapas) || [];
@@ -763,7 +862,8 @@
       { k: 'etapa', t: 'Etapa', ayuda: 'La etapa de su oportunidad en HubSpot, con los mismos nombres del tablero. Prospección y Ventas juntan sus etapas.',
         ops: [['prospeccion', 'Prospección', 'Etapas de prospección: ' + (CAT.stages || []).filter(function(e){ return e.fase === 'prospeccion'; }).map(function(e){ return e.corto || e.label; }).join(', ')]].concat(et.filter(function(e){ return e.fase === 'prospeccion'; }).map(function(e){ return [e.id, ETAPA_CORTA[e.id] || e.nombre, TIP_ETAPA[e.id] || e.nombre]; }),
           [['venta', 'Ventas', 'De Educación en adelante']], et.filter(function(e){ return e.fase === 'venta'; }).map(function(e){ return [e.id, ETAPA_CORTA[e.id] || e.nombre, TIP_ETAPA[e.id] || e.nombre]; }),
-          [['sin', 'Sin oportunidad', 'El número no está en ninguna oportunidad abierta de HubSpot (escribió directo, anuncio…)']]) },
+          [[ETAPA_PERDIDA, 'Perdida', 'Su oportunidad se cerró sin venta. Abre el chat para ver qué pasó y por qué']],
+          [['sin', 'Sin oportunidad', 'La persona no está en ninguna oportunidad abierta ni perdida de HubSpot: contestó o escribió y nadie le creó una, o ya es cliente']]) },
       { k: 'senal', t: 'Señal', ayuda: 'Qué hizo el prospecto para volverse oportunidad: abrió el correo 3 veces o más (Open+3) o contestó (Reply). El Reply lleva la etiqueta de Amplemarket de cómo contestó.',
         ops: opsDe('tiposSenal').filter(function(o){ return o[0] !== 'reply'; }).concat(opsDe('comoLlego')) }, // 18-dic (E-3): Open+3 y las etiquetas de Amplemarket, sin «Reply (todos)»
       { k: 'origen', t: 'Origen', ayuda: 'El camino por el que llegó: la secuencia de correo, una señal de DUO, un referido; o, sin oportunidad, un anuncio o escribió directo.', ops: opsDe('origenesConversacion') },
@@ -944,7 +1044,7 @@
   function masHabiles(ts, n){ var d = new Date(ts * 1000); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return Math.floor(d.getTime() / 1000); }
   function fichaOportunidad(c){
     var op = oporDe(c), lin = lineaDe(c);
-    if (!op) return '<div class="ficha-op">' + (lin.codigo ? '<span data-tip="Producto que entendió el bot en la conversación"><b>' + esc(lin.nombre) + '</b></span>' : '') + '<span data-tip="Este número no está en ninguna oportunidad abierta de HubSpot">Sin oportunidad abierta en HubSpot</span></div>';
+    if (!op) return '<div class="ficha-op">' + (lin.codigo ? '<span data-tip="Producto que entendió el bot en la conversación"><b>' + esc(lin.nombre) + '</b></span>' : '') + '<span data-tip="La persona no está en ninguna oportunidad abierta ni perdida de HubSpot">' + (perdidasEstado === 'ok' ? 'Sin oportunidad en HubSpot' : (perdidasEstado === 'error' ? 'Sin oportunidad abierta en HubSpot (no se pudieron leer las perdidas)' : 'Sin oportunidad abierta en HubSpot; buscando entre las perdidas…')) + '</span></div>';
     var o = op.o, o3 = o.o3, f = function(ts){ return ts ? nombreDia(ts).toLowerCase() + ' ' + hora(ts) : ''; };
     var falla = o3 && (o3.estado === 'no_entregado' || o3.estado === 'sin_whatsapp');
     var ult = o3 ? (falla ? (o3.intento_ts || 0) : (o3.t3 || o3.t2 || o3.t1)) : 0;
@@ -1140,7 +1240,7 @@
       ' <button class="lapiz" id="renombrar" title="Cambiar nombre">✎</button></span>' +
       '<span class="m">' + esc(tel(c.wa_id)) + (variosNumeros() ? ' · por ' + esc(nombreNumero(c.phone_id)) : '') + (c.origen ? ' · ' + esc(c.origen) : '') + '</span><span class="m">Canal de la conversación: <b>WhatsApp</b>' + (canalOrigen ? ' · Canal de origen: <b>' + esc(canalOrigen) + '</b>' : '') + '</span></div><div class="acciones">' +
       (c.modo === 'bot' ? '<button class="btn tomar" id="tomar" data-tip="Tomas la conversación: el bot deja de contestar y le escribes tú">Me encargo yo</button>' : '<button class="btn sec" id="devolver" data-tip="El bot vuelve a contestar esta conversación">Devolver al bot</button>') +
-      '</div></div>' + fichaOportunidad(c);
+      '</div></div>' + fichaOportunidad(c) + (opCh ? bloquePerdida(opCh.o, msWa(c)) : '');
     html += c.modo === 'persona'
       ? '<div class="aviso persona">Una persona atiende esta conversación. El bot no contesta hasta que la devuelvas.</div>'
       : '<div class="aviso bot">El bot contesta esta conversación. Si escribes desde aquí, pasa a tu cargo.</div>';
@@ -1828,7 +1928,7 @@
       try { localStorage.setItem('gr_wa_k', k); } catch (x) {} e.target.textContent = 'Entrando…'; location.reload();
     });
   }
-  else { cargar().then(function(){ if ((datos.numeros || []).some(function(n){ return n.hootsuite; })) actualizar(); }); cargarConf(); cargarOpor(); }
+  else { cargar().then(function(){ if ((datos.numeros || []).some(function(n){ return n.hootsuite; })) actualizar(); }); cargarConf(); cargarOpor().then(cargarPerdidas); }
   // LinkedIn y correo se cargan por su cuenta (no dependen de que cargue WhatsApp ni de la clave).
   cargarOtros().catch(function(e){ console.warn('LinkedIn y correo no cargaron', e); });
 })();
