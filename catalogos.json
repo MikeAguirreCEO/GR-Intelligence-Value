@@ -1298,6 +1298,41 @@
       "orden": 9,
       "ayuda": "La oportunidad no tiene celular",
       "resultado": "sin_whatsapp"
+    },
+    {
+      "id": "correo_activo",
+      "label": "Sigue por correo",
+      "orden": 10,
+      "ayuda": "Entró a la secuencia de correo Open+3 y todavía no contesta",
+      "resultado": "activo"
+    },
+    {
+      "id": "linkedin_activo",
+      "label": "Sigue por LinkedIn",
+      "orden": 11,
+      "ayuda": "Sigue por la secuencia de LinkedIn y todavía no contesta",
+      "resultado": "activo"
+    },
+    {
+      "id": "correo_respondio",
+      "label": "Contestó el correo",
+      "orden": 12,
+      "ayuda": "Contestó en su secuencia de correo o LinkedIn",
+      "resultado": "respondio"
+    },
+    {
+      "id": "no_interesa",
+      "label": "Dijo que no",
+      "orden": 13,
+      "ayuda": "Contestó que no le interesa o que no le escribamos",
+      "resultado": "respondio"
+    },
+    {
+      "id": "referido",
+      "label": "Compartió otro contacto",
+      "orden": 14,
+      "ayuda": "Nos pasó el contacto de otra persona",
+      "resultado": "respondio"
     }
   ],
   "ayudas": {

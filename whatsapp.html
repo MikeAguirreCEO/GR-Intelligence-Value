@@ -519,9 +519,20 @@
   // LinkedIn y correo: primero solo el motivo; con el hilo completo se agregan los hechos del chat.
   function ponerPorqueOtro(ms){
     var x = otro(sel), op = x && oporOtro(x), d = $('porqueOtro');
-    if (d) d.innerHTML = op ? bloquePerdida(op.o, ms || d.ms || null) : '';
+    if (d) d.innerHTML = (op ? '<div class="ficha-op">' + etqsFunnel(op.o) + '<span>Oportunidad: <b>' + esc(op.o.nombre) + '</b></span></div>' + bloquePerdida(op.o, ms || d.ms || null)
+      : (opor && perdidasEstado === 'ok' ? '<div class="ficha-op"><span data-tip="No la encontramos en ninguna oportunidad abierta ni perdida de HubSpot">Sin oportunidad en HubSpot</span></div>' : ''));
     if (d && ms) d.ms = ms;
   }
+  // 22-dic-2026 (Manuel): dos etiquetas en todas las conversaciones. «Entró por» (Open+3 o Reply) es cómo empezó y no cambia;
+  // «Etapa» es dónde va hoy en HubSpot y cambia conforme avanza (la mueven los toques, GR — Avance de Etapa y las citas).
+  function entroPor(o){ return o.tipo_senal === 'open3' || o.senal === 'Open+3' ? 'Open+3' : (o.tipo_senal === 'reply' || o.senal === 'Reply' ? 'Reply' : ''); }
+  function etqsFunnel(o){
+    var e = entroPor(o);
+    return '<span class="etq etapa ' + esc(o.etapa.fase) + '" data-tip="Dónde va hoy en el proceso, según HubSpot. Cambia conforme avanza">Etapa: ' + esc(o.etapa.nombre) + '</span>' +
+      (e ? '<span class="etq origen" data-tip="' + (e === 'Open+3' ? 'Empezó porque abrió el correo 3 veces o más' : 'Empezó porque contestó') + '. Es cómo entró: no cambia aunque avance">Entró por: ' + e + '</span>' : '');
+  }
+  // «Sigue por correo» o «Sigue por LinkedIn» solo dice algo mientras no haya pasado de Contactado.
+  function toqueVigente(o){ return o.o3 && !(/^(correo|linkedin)_activo$/.test(o.o3.estado) && ['1332596061', '1332596063'].indexOf(o.etapa.id) < 0) ? o.o3 : null; }
   function oporDe(c){ return idxTel[diez(c.wa_id)] || null; }
   function convDeTel(t){ return t ? datos.convs.find(function(c){ return diez(c.wa_id) === t; }) : null; }
   // Linea de la conversacion: la de su oportunidad; si no tiene, la del producto que entendio el bot.
@@ -687,14 +698,18 @@
   // WhatsApp (ventana de 24 h, toques, plantillas, bot) no aplica a estas respuestas.
   var idxOtrosDe = null, idxOtrosMap = null;
   function normLi(u){ return String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); }
+  function normNombre(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
   function oporOtro(x){
     if (!opor) return null;
     if (idxOtrosDe !== opor) {
-      idxOtrosMap = { co: {}, li: {} }; idxOtrosDe = opor;
-      conPerdidas().reverse().forEach(function(o){ (o.contactos || []).forEach(function(ct){ if (ct.correo) idxOtrosMap.co[String(ct.correo).toLowerCase()] = { o: o, ct: ct }; if (ct.linkedin) idxOtrosMap.li[normLi(ct.linkedin)] = { o: o, ct: ct }; }); });
+      idxOtrosMap = { co: {}, li: {}, nom: {} }; idxOtrosDe = opor;
+      conPerdidas().reverse().forEach(function(o){ (o.contactos || []).forEach(function(ct){ if (ct.correo) idxOtrosMap.co[String(ct.correo).toLowerCase()] = { o: o, ct: ct }; if (ct.linkedin) idxOtrosMap.li[normLi(ct.linkedin)] = { o: o, ct: ct };
+        var n = normNombre(ct.nombre); if (n.indexOf(' ') > 0) (idxOtrosMap.nom[n] = idxOtrosMap.nom[n] || []).push({ o: o, ct: ct }); }); });
     }
     var op = null;
     x.filas.some(function(f){ op = (f.correo_prospecto && idxOtrosMap.co[String(f.correo_prospecto).toLowerCase()]) || (f.linkedin_url && idxOtrosMap.li[normLi(f.linkedin_url)]) || null; return !!op; });
+    // Las que se leen directo de Amplemarket no traen correo ni LinkedIn: se ligan por nombre completo solo si hay una sola oportunidad.
+    if (!op && x.fuera) { var mismos = idxOtrosMap.nom[normNombre(x.nombre)] || []; if (mismos.length === 1) op = mismos[0]; }
     return op;
   }
   function lineaOtro(x){
@@ -741,16 +756,16 @@
     });
   }
   function itemOtro(x){
-    var f = x.ult, ini = x.canal === 'linkedin' ? 'in' : '✉';
+    var f = x.ult, op = oporOtro(x), ini = x.canal === 'linkedin' ? 'in' : '✉';
     return '<div class="item item-otro' + (x.id === sel ? ' sel' : '') + '" data-o="' + esc(x.id) + '">' +
       '<div class="ava">' + ini + '</div><div class="cuerpo">' +
       '<div class="arriba"><span class="nom">' + esc(x.nombre) + '</span><span class="hora">' + cuando(x.ts) + '</span></div>' +
       (x.empresa ? '<span class="tel">' + esc(x.empresa) + '</span>' : '') +
       '<div class="prev">' + esc(String(f.contesto || '').replace(/\s+/g, ' ').slice(0, 140)) + '</div>' +
-      '<div class="etqs"><span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
+      '<div class="etqs">' + (op ? etqsFunnel(op.o) : '') + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
       (x.pendiente ? '<span class="etq atender" data-tip="Hay una respuesta esperando aprobación">Por aprobar</span>' : '') +
       '<span class="etq" data-tip="Quién mandó la campaña; la respuesta sale de su ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + '">' + esc(x.dueno) + '</span>' +
-      (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + ((oporOtro(x) || { o: {} }).o.perdida ? '<span class="etq etapa perdida">Perdida</span>' : '') + '</div></div></div>';
+      (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + '</div></div></div>';
   }
   // El historial que guardo el bot viene como texto: «[2026-11-04] PROSPECTO: …» y «[2026-11-04] GR (Migue, correo): …».
   function burbujasHistorial(h){
@@ -866,7 +881,7 @@
           [['venta', 'Ventas', 'De Educación en adelante']], et.filter(function(e){ return e.fase === 'venta'; }).map(function(e){ return [e.id, ETAPA_CORTA[e.id] || e.nombre, TIP_ETAPA[e.id] || e.nombre]; }),
           [[ETAPA_PERDIDA, 'Perdida', 'Su oportunidad se cerró sin venta. Abre el chat para ver qué pasó y por qué']],
           [['sin', 'Sin oportunidad', 'La persona no está en ninguna oportunidad abierta ni perdida de HubSpot: contestó o escribió y nadie le creó una, o ya es cliente']]) },
-      { k: 'senal', t: 'Señal', ayuda: 'Qué hizo el prospecto para volverse oportunidad: abrió el correo 3 veces o más (Open+3) o contestó (Reply). El Reply lleva la etiqueta de Amplemarket de cómo contestó.',
+      { k: 'senal', t: 'Señal', ayuda: 'Qué hizo el prospecto para volverse oportunidad: abrió el correo 3 veces o más (Open+3) o contestó (Reply). El Reply lleva la etiqueta de Amplemarket de cómo contestó. Es cómo entró y no cambia aunque avance: para saber dónde va hoy, combínalo con «Etapa».',
         ops: opsDe('tiposSenal').filter(function(o){ return o[0] !== 'reply'; }).concat(opsDe('comoLlego')) }, // 18-dic (E-3): Open+3 y las etiquetas de Amplemarket, sin «Reply (todos)»
       { k: 'origen', t: 'Origen', ayuda: 'El camino por el que llegó: la secuencia de correo, una señal de DUO, un referido; o, sin oportunidad, un anuncio o escribió directo.', ops: opsDe('origenesConversacion') },
       { k: 'canal', t: 'Canal de conversación', ayuda: 'Por dónde es la conversación: WhatsApp, LinkedIn o correo. LinkedIn y correo son las respuestas a las secuencias y señales de DUO (se aprueban en sus pestañas). El canal por el que contestó a la campaña original se ve dentro de cada chat.', ops: [
@@ -1008,11 +1023,10 @@
         '<div class="arriba"><span class="nom">' + esc(c.nombre || tel(c.wa_id)) + '</span><span class="hora">' + cuando(c.ultimo_ts) + '</span></div>' +
         (c.nombre ? '<span class="tel">' + esc(tel(c.wa_id)) + '</span>' : '') +
         '<div class="prev">' + esc(ult ? ((ult.dir === 'saliente' ? (ult.autor === 'bot' ? 'Bot: ' : 'Tú: ') : '') + (ult.texto || '(' + ult.tipo + ')')) : '') + '</div>' +
-        '<div class="etqs">' + etqAtencion(c) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
+        '<div class="etqs">' + etqAtencion(c) + (op ? etqsFunnel(op.o) : '') + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
         '<span class="etq ' + (v.abierta ? 'abierta' : 'cerrada') + '" data-tip="' + (v.abierta ? 'Escribió en las últimas 24 h: le puedes mandar cualquier texto' : 'WhatsApp solo deja mandarle una plantilla aprobada') + '">' + (v.abierta ? 'Ventana abierta · quedan ' + horasVentana(c) + ' h' : 'Solo plantilla') + '</span>' +
         (lin.codigo ? '<span class="etq producto">' + esc(lin.nombre) + '</span>' : '') +
-        (op ? '<span class="etq etapa ' + op.o.etapa.fase + '">' + esc(op.o.etapa.nombre) + '</span>' : '') +
-        (op && op.o.o3 ? '<span class="etq toque' + (op.o.o3.estado === 'activo' || op.o.o3.estado === 'respondio' ? '' : ' mal') + '">' + esc(textoToque(op.o.o3)) + '</span>' : '') +
+        (op && toqueVigente(op.o) ? '<span class="etq toque' + (/^(activo|respondio|correo_activo|linkedin_activo|correo_respondio|referido)$/.test(op.o.o3.estado) ? '' : ' mal') + '">' + esc(textoToque(op.o.o3)) + '</span>' : '') +
         (pi ? '<span class="etq ' + (pi.respondio ? 'respondio' : 'sinresp') + '">' + (pi.respondio ? 'Respondió' : 'Sin respuesta') + '</span>' : '') +
         (c.origen && c.origen.indexOf('anuncio') === 0 ? '<span class="etq anuncio">Anuncio</span>' : '') +
         (variosNumeros() ? '<span class="etq">' + esc(nombreNumero(c.phone_id)) + '</span>' : '') +
@@ -1047,13 +1061,13 @@
   function fichaOportunidad(c){
     var op = oporDe(c), lin = lineaDe(c);
     if (!op) return '<div class="ficha-op">' + (lin.codigo ? '<span data-tip="Producto que entendió el bot en la conversación"><b>' + esc(lin.nombre) + '</b></span>' : '') + '<span data-tip="La persona no está en ninguna oportunidad abierta ni perdida de HubSpot">' + (perdidasEstado === 'ok' ? 'Sin oportunidad en HubSpot' : (perdidasEstado === 'error' ? 'Sin oportunidad abierta en HubSpot (no se pudieron leer las perdidas)' : 'Sin oportunidad abierta en HubSpot; buscando entre las perdidas…')) + '</span></div>';
-    var o = op.o, o3 = o.o3, f = function(ts){ return ts ? nombreDia(ts).toLowerCase() + ' ' + hora(ts) : ''; };
+    var o = op.o, o3 = toqueVigente(o), f = function(ts){ return ts ? nombreDia(ts).toLowerCase() + ' ' + hora(ts) : ''; };
     var falla = o3 && (o3.estado === 'no_entregado' || o3.estado === 'sin_whatsapp');
     var ult = o3 ? (falla ? (o3.intento_ts || 0) : (o3.t3 || o3.t2 || o3.t1)) : 0;
     return '<div class="ficha-op"><span data-tip="Línea de servicio de la oportunidad"><b>' + esc(o.linea.nombre) + '</b></span>' +
       '<span>Etapa: <button class="verop" id="verOp" data-tip="Ver la ficha de la oportunidad, como en el tablero (solo lectura)"><b>' + esc(o.etapa.nombre) + '</b> ▾</button></span>' +
       (o.campana ? '<span data-tip="Secuencia de correo o señal de donde salió la oportunidad">Campaña: <b>' + esc(o.campana) + '</b></span>' : '') +
-      (o.senal ? '<span data-tip="Open+3: abrió el correo 3 veces o más. Reply: contestó el correo">Señal: <b>' + esc(o.senal) + '</b></span>' : '') +
+      (o.senal ? '<span data-tip="Open+3: abrió el correo 3 veces o más. Reply: contestó. Es cómo entró: no cambia aunque avance">Entró por: <b>' + esc(o.senal) + '</b></span>' : '') +
       (o.remitente ? '<span data-tip="Quién mandó la campaña de correo; su nombre firma los WhatsApp">Envió: <b>' + esc(nombreRemitente(o.remitente)) + '</b></span>' : '') +
       (o3 ? '<span data-tip="Toques automáticos de Open+3 por WhatsApp">WhatsApp: <b>' + esc(textoToque(o3)) + '</b>' + (ult ? (falla ? ' · intento ' : ' · último ') + esc(f(ult)) : '') + (o3.estado !== 'activo' && o3.detalle ? ' · ' + esc(o3.detalle) : '') + '</span>' : '') +
       '</div>';
