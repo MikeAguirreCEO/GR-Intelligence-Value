@@ -544,7 +544,41 @@
         x.nombre = f.prospecto || 'Sin nombre'; x.empresa = f.empresa || ''; x.puesto = f.puesto || ''; x.dueno = f.dueno || '';
         return x;
       });
+      sumarRecientes();
       try { if (datos) pintarLista(); } catch (e) { console.warn('pintarLista', e); }
+      return cargarRecientes();
+    });
+  }
+  // 22-dic-2026 (Manuel: «ver la conversación completa sin ir a Amplemarket»): el hilo de LinkedIn o correo se lee en vivo al
+  // abrir el chat (webhook gr-portal-hilo, pide la clave del portal, sin créditos). También trae los hilos recientes con
+  // respuesta que no entraron a gr-li-lista: se suman a la persona si ya está en la lista o salen como conversación aparte.
+  var recientes = [], recientesTs = 0;
+  function postHilo(cuerpo, espera){
+    var ctl = new AbortController(), t = setTimeout(function(){ ctl.abort(); }, espera);
+    return fetch(BASE + 'gr-portal-hilo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ k: K }, cuerpo)), signal: ctl.signal })
+      .then(function(r){ return r.json(); }).finally(function(){ clearTimeout(t); });
+  }
+  function cargarRecientes(){
+    if (!K || Date.now() - recientesTs < 300000) return Promise.resolve();
+    recientesTs = Date.now();
+    return postHilo({ accion: 'recientes' }, 60000).then(function(j){
+      if (!j || !j.ok) { recientesTs = 0; return; }
+      recientes = j.hilos || []; sumarRecientes();
+      try { if (datos) pintarLista(); } catch (e) { console.warn('pintarLista', e); }
+    }).catch(function(){ recientesTs = 0; });
+  }
+  function sumarRecientes(){
+    otros = otros.filter(function(x){ return !x.fuera; });
+    var conocidos = {};
+    otros.forEach(function(x){ x.hilosExtra = []; x.filas.forEach(function(f){ if (f.thread_id) conocidos[x.canal + f.thread_id] = 1; }); });
+    recientes.forEach(function(h){
+      if (conocidos[h.canal + h.thread_id]) return;
+      conocidos[h.canal + h.thread_id] = 1;
+      var pre = h.canal === 'correo' ? 'co:' : 'li:', x = null;
+      (h.contactos || []).forEach(function(c){ x = x || otro(pre + c); });
+      if (x) { x.hilosExtra.push(h.thread_id); return; }
+      var f = { evento_id: '', canal: h.canal, thread_id: h.thread_id, contacto_id: (h.contactos || [])[0] || '', prospecto: h.nombre, dueno: h.dueno, secuencia: h.secuencia, contesto: h.texto, recibido_ts: h.fecha, estado: 'fuera', etiqueta: h.etiqueta };
+      otros.push({ id: pre + 'h' + h.thread_id, canal: h.canal, filas: [f], ult: f, ts: Math.floor((Date.parse(h.fecha) || 0) / 1000), fuera: true, pendiente: false, hilosExtra: [], nombre: h.nombre || 'Sin nombre', empresa: '', puesto: '', dueno: h.dueno || '' });
     });
   }
   // 20-dic-2026: la señal solo se muestra si es de DUO. Hasta hoy el proceso tomaba un pedazo del nombre de una secuencia con guion («+5,000 - 10,001 2.0») como señal; las respuestas guardadas antes del arreglo así no la muestran.
@@ -589,7 +623,7 @@
     if (k === 'senal') {
       var ts = op ? (op.o.tipo_senal === 'open3' || op.o.senal === 'Open+3' ? 'open3' : 'reply') : 'reply';
       if (v === 'open3' || v === 'reply') return ts === v;
-      return ts === 'reply' && ((op && op.o.como_llego) || LLEGO_CATEGORIA[x.ult.categoria] || '') === v;
+      return ts === 'reply' && ((op && op.o.como_llego) || LLEGO_CATEGORIA[x.ult.categoria] || x.ult.etiqueta || '') === v;
     }
     if (k === 'origen') {
       if (op) { var oc = (CAT.origenes || []).filter(function(y){ return y.id === op.o.camino; })[0]; return ((oc && oc.origenConversacion) || 'otra') === v; }
@@ -638,27 +672,74 @@
       '<span class="m">Canal de la conversación: <b>' + NOMBRE_CANAL[x.canal] + '</b> · Canal de origen: <b>' + (x.canal === 'correo' ? 'Correo (secuencia o señal de DUO)' : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +
       (origen ? '<span class="m">' + esc(origen) + '</span>' : '') + '</div><div class="acciones">' +
       (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde se aprueba, edita o se marca No contestar">Ir a aprobar</button>' : '') + '</div></div>';
-    html += '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. La respuesta se aprueba en la pestaña ' + op + ' y sale ' + (x.canal === 'correo' ? 'del correo' : 'del LinkedIn') + ' de ' + esc(x.dueno) + '.</div>';
-    html += '<div class="msgs" id="msgs"><div class="vacio">Cargando el historial…</div></div>';
+    html += x.fuera ? '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. Esta conversación no entró a la pestaña ' + op + '; se contesta desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + esc(x.dueno) + ' o en Amplemarket.</div>'
+      : '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. La respuesta se aprueba en la pestaña ' + op + ' y sale ' + (x.canal === 'correo' ? 'del correo' : 'del LinkedIn') + ' de ' + esc(x.dueno) + '.</div>';
+    html += '<div class="aviso" id="hiloEstado" role="status" style="font-size:12px;color:var(--tenue)">Trayendo el hilo completo…</div>';
+    html += '<div class="msgs" id="msgs"><div class="vacio">Cargando la conversación…</div></div>';
     $('chat').innerHTML = html;
     $('volver').onclick = function(){ sel = null; $('app').classList.remove('abierto'); pintarLista(); };
     if ($('irAprobar')) $('irAprobar').onclick = function(){ document.querySelector('#tabs [data-t="' + (x.canal === 'correo' ? 'rc' : 'li') + '"]').click(); };
-    postLi({ canal: x.canal, id: f.evento_id }).then(function(j){
-      if (sel !== id) return;
-      var fila = j.fila || {}, bs = burbujasHistorial(fila.historial), out = '', ultimoDia = '';
-      bs.forEach(function(b){
-        if (b.dia !== ultimoDia) { ultimoDia = b.dia; out += '<div class="dia">' + esc(b.dia) + '</div>'; }
-        out += '<div class="m ' + (b.cliente ? 'cliente' : 'persona') + '">' + (b.autor ? '<div class="autor">' + esc(b.autor) + '</div>' : '') + '<div style="white-space:pre-wrap">' + esc(b.texto) + '</div></div>';
-      });
-      x.filas.slice().sort(function(a, b){ return String(a.enviado_ts || '').localeCompare(String(b.enviado_ts || '')); }).forEach(function(r){
-        // Solo las enviadas despues de la ultima respuesta: las anteriores ya vienen en su historial.
-        if (!/enviad/.test(r.estado) || !r.enviado_ts || String(r.enviado_ts) < String(f.recibido_ts || '')) return;
-        out += '<div class="dia">' + esc(String(r.enviado_ts).slice(0, 10)) + '</div><div class="m persona"><div class="autor">Equipo · ' + esc(r.dueno) + ' · respuesta aprobada por ' + esc(r.revisado_por || '') + '</div><div style="white-space:pre-wrap">' + esc(r.texto_final || r.borrador) + '</div></div>';
-      });
+    var ver = ++verHilo, vigente = function(){ return sel === id && ver === verHilo; }, enVivo = false;
+    var pintar = function(out){
       if (x.pendiente) out += '<div class="aviso" style="margin:8px 0">Hay un borrador esperando aprobación: «' + esc(String(f.borrador || '').slice(0, 220)) + (String(f.borrador || '').length > 220 ? '…' : '') + '»</div>';
       $('msgs').innerHTML = out || '<div class="vacio">Sin historial guardado.</div>';
       $('msgs').scrollTop = $('msgs').scrollHeight;
-    }).catch(function(e){ if (sel === id) $('msgs').innerHTML = '<div class="vacio">No se pudo cargar el historial: ' + esc(e.message) + '</div>'; });
+    };
+    // La copia guardada: sale primero para no esperar y es el respaldo si Amplemarket no contesta. Los toques automáticos y los
+    // permisos de referidos se guardan sin historial: se toma el de la última respuesta que sí lo tiene.
+    var conHist = x.filas.filter(function(r){ return !/-toque\d|permiso-referidos/.test(r.evento_id); }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); })[0] || f;
+    var copia = x.fuera ? Promise.resolve('') : postLi({ canal: x.canal, id: conHist.evento_id }).then(function(j){
+      var out = '', ultimoDia = '';
+      burbujasHistorial((j.fila || {}).historial).forEach(function(b){
+        if (b.dia !== ultimoDia) { ultimoDia = b.dia; out += '<div class="dia">' + esc(b.dia) + '</div>'; }
+        out += '<div class="m ' + (b.cliente ? 'cliente' : 'persona') + '">' + (b.autor ? '<div class="autor">' + esc(b.autor) + '</div>' : '') + '<div style="white-space:pre-wrap">' + enlazar(b.texto) + '</div></div>';
+      });
+      x.filas.slice().sort(function(a, b){ return String(a.enviado_ts || '').localeCompare(String(b.enviado_ts || '')); }).forEach(function(r){
+        // Solo las enviadas despues de esa respuesta: las anteriores ya vienen en su historial.
+        if (!/enviad/.test(r.estado) || !r.enviado_ts || String(r.enviado_ts) < String(conHist.recibido_ts || '')) return;
+        out += '<div class="dia">' + esc(String(r.enviado_ts).slice(0, 10)) + '</div><div class="m persona"><div class="autor">Equipo · ' + esc(r.dueno) + ' · respuesta aprobada por ' + esc(r.revisado_por || '') + '</div><div style="white-space:pre-wrap">' + enlazar(r.texto_final || r.borrador) + '</div></div>';
+      });
+      return out;
+    });
+    copia.then(function(out){ if (vigente() && !enVivo && !x.fuera) pintar(out); })
+      .catch(function(e){ if (vigente() && !enVivo) $('msgs').innerHTML = '<div class="vacio">No se pudo cargar el historial: ' + esc(e.message) + '</div>'; });
+    var ids = x.filas.slice().sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); }).map(function(r){ return String(r.thread_id || ''); }).concat(x.hilosExtra || [])
+      .filter(function(t, i, l){ return t && l.indexOf(t) === i; }).slice(0, 5);
+    var fallo = function(texto, reintentar){
+      if (!vigente()) return;
+      $('hiloEstado').innerHTML = '<b>' + esc(texto) + '</b> ' + (x.fuera ? '' : 'Ves la última copia guardada; puede faltar lo que se escribió a mano.') + (reintentar ? ' <button class="btn sec" id="hiloOtra" type="button">Reintentar</button>' : '');
+      if (x.fuera) $('msgs').innerHTML = '<div class="vacio">Sin copia guardada de esta conversación.</div>';
+      if ($('hiloOtra')) $('hiloOtra').onclick = function(){ abrirOtro(id); };
+    };
+    if (!K) return fallo('Para traer el hilo completo falta la clave del portal.', false);
+    if (!ids.length) return fallo('Esta respuesta no quedó ligada a su hilo de Amplemarket.', false);
+    postHilo({ accion: 'hilo', canal: x.canal, thread_ids: ids }, 45000).then(function(j){
+      if (!vigente()) return;
+      if (!j || !j.ok || !j.completo) return fallo('No se pudo traer el hilo completo de Amplemarket.', true);
+      enVivo = true;
+      pintar(burbujasHilo(x, j.mensajes));
+      $('hiloEstado').textContent = 'Conversación completa · ' + j.mensajes.length + (j.mensajes.length === 1 ? ' mensaje' : ' mensajes') + ' · leída a las ' + hora(Date.now() / 1000);
+    }).catch(function(){ fallo('No se pudo traer el hilo completo de Amplemarket.', true); });
+  }
+  var verHilo = 0;
+  function huellaMsj(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 40); }
+  function burbujasHilo(x, ms){
+    var out = '', ultimoDia = '', deQuien = {};
+    ms.forEach(function(m){ if (m.cliente) deQuien[m.de] = 1; });
+    var varios = Object.keys(deQuien).length > 1; // en un correo con copia pueden contestar varias personas: se dice quién
+    ms.forEach(function(m){
+      var ts = (Date.parse(m.fecha) || 0) / 1000, d = nombreDia(ts), autor = m.cliente ? (varios ? m.de : '') : 'Equipo · ' + m.de;
+      if (d !== ultimoDia) { ultimoDia = d; out += '<div class="dia">' + esc(d) + '</div>'; }
+      out += '<div class="m ' + (m.cliente ? 'cliente' : 'persona') + '">' + (autor ? '<div class="autor">' + esc(autor) + '</div>' : '') + '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + enlazar(m.texto) + '</div><div class="pie"><span>' + hora(ts) + '</span></div></div>';
+    });
+    // Aprobadas que LinkedIn todavía no confirma: aún no están en el hilo.
+    var ya = ms.filter(function(m){ return !m.cliente; }).map(function(m){ return huellaMsj(m.texto); });
+    x.filas.forEach(function(r){
+      var t = r.texto_final || r.borrador, h = huellaMsj(t);
+      if (r.entrega !== 'en_cola' || !/enviad/.test(r.estado) || !h || ya.some(function(y){ return y && (y.indexOf(h) === 0 || h.indexOf(y) === 0); })) return;
+      out += '<div class="dia">En cola</div><div class="m persona" style="opacity:.75"><div class="autor">Equipo · ' + esc(r.dueno) + ' · aprobada; aún no aparece en el hilo de LinkedIn</div><div style="white-space:pre-wrap">' + enlazar(t) + '</div></div>';
+    });
+    return out;
   }
   var FALLO_TOQUE = [];
   // Etiquetas de las listas (catalogo unico; se llenan en armarListas).
