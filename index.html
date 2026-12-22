@@ -2928,6 +2928,9 @@ function grPintarReuPendientes(){
 // Faltan datos y Buscar. Las oportunidades internas no aparecen en Pipeline.
 // Grupos de etapas (fase del catálogo). Ventas: las abiertas de venta (Renovación va aparte).
 function GR_ETAPAS_PROSP_(){ return catIds(catEtapasFase('prospeccion')); }
+// 22-dic-2026 (Manuel): a que grupo pertenece una etapa. Sale de la fase del catálogo; Renovación, Perdida y otras van sin grupo.
+function grGrupoEtapa(id){ id=String(id); return GR_ETAPAS_PROSP_().indexOf(id)>=0?'G:prosp':(GR_ETAPAS_VENTAS_().indexOf(id)>=0?'G:ventas':''); }
+var GR_GRUPO_ETAPA={'G:prosp':{t:'Prospección',c:'#DB0540'},'G:ventas':{t:'Ventas',c:'#62D175'},'':{t:'Otras',c:'#6B7280'}};
 function GR_ETAPAS_VENTAS_(){ return catIds(catEtapasFase('venta').filter(function(s){ return s.prioridad<=9; })); }
 var GR_FECHA_OPC=[['todo','Todo'],['u30','Últimos 30 días'],['u7','Últimos 7 días'],['ayer','Ayer'],['hoy','Hoy'],['p7','Próximos 7 días'],['p30','Próximos 30 días'],['rango','Rango']];
 var GR_TIEMPO_OPC=[['ALL','Todos',''],['fuera','Fuera de plazo','Etapa'],['porvencer','Por vencer','Etapa'],['enplazo','En plazo','Etapa'],['cierrevencido','Cierre vencido','Cierre'],['sincierre','Sin fecha de cierre','Cierre']];
@@ -3223,6 +3226,7 @@ function renderPipeline() {
     html += `
       <div class="kanban-col">
         <div class="kanban-col-header">
+          ${grGrupoEtapa(s.id) ? `<div style="font-size:10px;font-weight:700;color:var(--text-dim);border-left:3px solid ${GR_GRUPO_ETAPA[grGrupoEtapa(s.id)].c};padding-left:6px;margin-bottom:4px;">${GR_GRUPO_ETAPA[grGrupoEtapa(s.id)].t}</div>` : ''}
           <div class="kanban-col-title">${s.label}</div>
           <!-- 24nov2026 (Mike, alinear con IT Institute): el encabezado de cada fase dice su plazo, que sale del portal. -->
           <div class="kanban-col-count"${s.plazo ? ` title="Plazo de la fase (Configuración del portal): ${s.plazo} ${s.plazo === 1 ? 'día' : 'días'}. Más tiempo en la fase pone la tarjeta en rojo."` : ''}>${col.length} · ${fmtK(colTotal)}${s.plazo ? ` · plazo ${s.plazo} ${s.plazo === 1 ? 'día' : 'días'}` : ''}</div>
@@ -3331,7 +3335,7 @@ function renderPipelineMetricsPipeline(){
   filtered.forEach(function(d){
     // 23oct2026 (D7): las fases fuera del pipeline configurado (Renovacion) tambien cuentan, con su nombre; asi el recuadro
     // y la lista dicen el mismo total.
-    var et=stageMap[d.stage]||d.stageLabel||'Otra fase';
+    var et=stageMap[d.stage]||d.stageLabel||(_catStageById(d.stage)||{}).label||'Otra fase';
     if(!dbs[et]) dbs[et]=[];
     dbs[et].push(d);
   });
@@ -3348,7 +3352,14 @@ function renderPipelineMetricsPipeline(){
   if(!total){box.innerHTML='';return;}
   var h='<div style="margin-bottom:10px;font-size:11px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.06em">Resultados &middot; <span style="color:#F3F4F6">'+total+'</span> oportunidades con los filtros de abajo '+grI('pipeline.resultados')+'</div>';
   h+='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;">';
-  main.forEach(function(k){
+  // 22-dic-2026 (Manuel): las etapas van dentro de su grupo, con su total; tocar el nombre del grupo filtra por él.
+  ['G:prosp','G:ventas',''].forEach(function(g){
+  var ks=main.filter(function(k){ return (dbs[k]||[]).length && grGrupoEtapa(dbs[k][0].stage)===g; }); if(!ks.length) return;
+  var gi=GR_GRUPO_ETAPA[g], ng=ks.reduce(function(s,k){ return s+dbs[k].length; },0), onG=!!g&&_stSel===g;
+  h+='<div style="display:flex;flex-direction:column;gap:6px;border:1px solid '+gi.c+(onG?'':'55')+';border-radius:14px;padding:8px;max-width:100%;">'
+    +(g?'<button data-f="pipeline" data-k="stage" data-v="'+(onG?'ALL':g)+'" aria-pressed="'+onG+'"'+grAyAttr(grAyudaOpcion('stage',g))+' style="background:none;border:0;padding:0;text-align:left;font-family:inherit;cursor:pointer;font-size:12px;font-weight:700;color:#F3F4F6;">':'<div style="font-size:12px;font-weight:700;color:#F3F4F6;">')
+    +gi.t+' '+ng+' <span style="color:#9CA3AF;">· '+Math.round(ng/totalActivos*100)+'%</span>'+(g?'</button>':'</div>')+'<div style="display:flex;flex-wrap:wrap;gap:8px;">';
+  ks.forEach(function(k){
     var deals=dbs[k]||[]; if(!deals.length) return;
     var col=GR_COL[k]||'#6B7280';
     var pct=totalActivos>0?Math.round(deals.length/totalActivos*100):0;
@@ -3358,6 +3369,8 @@ function renderPipelineMetricsPipeline(){
       '<div style="font-size:10px;font-weight:700;color:#F3F4F6;text-align:center;line-height:1.3;">'+k+'</div>'+
       '<div style="font-size:13px;font-weight:700;color:'+col+'cc;margin-top:2px;">'+pct+'%</div>'+
       '</div>';
+  });
+  h+='</div></div>';
   });
   if(totalPerdida>0){
     h+='<div style="align-self:stretch;width:1px;background:#2A3142;margin:0 4px;"></div>';
@@ -6452,7 +6465,7 @@ function renderProspDetalle(ptype, pval, pwin) {
   var TIT_CORTE={'__DUO_REPLY__':'DUO Reply','__SIN_FIT__':'No le podemos vender','__DUDA_ETIQUETA__':'Etiqueta en duda','__SIN_PRODUCTO__':'Sin producto','__ALL_REPLIES__':'Todos los replies'};
   var titulo=ptype==='clas'?(TIT_CORTE[pval]||fmtLbl(pval)):('Open+3 · '+(pval==='__ALL_SENALES__'?'todos':pval));
 
-  var fase=function(et){if(!et)return'gray';if(/Ganada/i.test(et))return'green';if(/Perdida/i.test(et))return'gray';if(/Atracci|Educaci|Propuesta|Aprobaci|Contract|Reunion|Renovaci/i.test(et))return'green';if(/Conversaci/i.test(et))return'yellow';return'red';};
+  var fase=function(et){if(!et)return'gray';if(/Ganada/i.test(et))return'green';if(/Perdida/i.test(et))return'gray';if(/Educaci|Propuesta|Aprobaci|Contract|Reunion|Renovaci/i.test(et))return'green';if(/Conversaci|Atracci/i.test(et))return'yellow';return'red';};
   var FC={green:'#10B981',yellow:'#F59E0B',red:'#EF4444',gray:'#6B7280'};
   var etBadge=function(et){var f=fase(et||'');var col=FC[f]||'#6B7280';return '<span style="background:'+col+'22;color:'+col+';border:1px solid '+col+'44;font-size:10px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap;">'+esc(et||'Sin etapa')+'</span>';};
   var liPerHref=function(e){return (e.linkedin_persona&&e.linkedin_persona.indexOf('http')===0)?e.linkedin_persona:'https://www.linkedin.com/search/results/people/?keywords='+encodeURIComponent((e.prospecto||'')+' '+(e.empresa||''));};
@@ -6519,7 +6532,7 @@ function openProspModal(i){
   var diasAtras=function(iso){var f=new Date(iso);if(isNaN(f))return '—';var a=Math.floor((nowP-f)/86400000);return a<=0?'Hoy':a===1?'1 día de retraso':a+' días de retraso';};
   var fechaTxt=(function(){var f=new Date(fecha);return isNaN(f)?'—':f.toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'});})();
   var industLine=[(e.industria?e.industria.replace(/_/g,' ').toLowerCase().replace(/\b\w/g,function(c){return c.toUpperCase();}):''), (e.empleados?Number(e.empleados).toLocaleString('es-MX')+' emp.':''), (e.ciudad&&e.pais?e.ciudad+', '+e.pais:e.ciudad||e.pais||'')].filter(Boolean).join(' · ');
-  var fase=function(et){if(!et)return'gray';if(/Ganada/i.test(et))return'green';if(/Perdida/i.test(et))return'gray';if(/Atracci|Educaci|Propuesta|Aprobaci|Contract|Reunion|Renovaci/i.test(et))return'green';if(/Conversaci/i.test(et))return'yellow';return'red';};
+  var fase=function(et){if(!et)return'gray';if(/Ganada/i.test(et))return'green';if(/Perdida/i.test(et))return'gray';if(/Educaci|Propuesta|Aprobaci|Contract|Reunion|Renovaci/i.test(et))return'green';if(/Conversaci|Atracci/i.test(et))return'yellow';return'red';};
   var FC={green:'#10B981',yellow:'#F59E0B',red:'#EF4444',gray:'#6B7280'};
   var retraso=diasAtras(fecha);
   var retroCol=(function(){var a=Math.floor((nowP-new Date(fecha))/86400000);return a<=1?'#10B981':a<=7?'#F59E0B':'#EF4444';})();
@@ -8146,7 +8159,7 @@ if(!window.__MT_INIT__){
 /* =================== FIN PESTANA METRICAS =================== */
 
 </script>
-<script src="/midia.js?v=20261220c"></script>
+<script src="/midia.js?v=20261222a"></script>
 </body>
 </html>
 

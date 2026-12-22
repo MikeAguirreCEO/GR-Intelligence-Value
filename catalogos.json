@@ -813,7 +813,7 @@
       "idCli": "Atraccion",
       "label": "Atracción",
       "corto": "Atracción",
-      "color": "verde",
+      "color": "amarillo",
       "prioridad": 5,
       "fase": "prospeccion",
       "nombre": "Atracción",

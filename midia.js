@@ -144,8 +144,8 @@ function grMdItems() {
     .map(function (d) { return grMdItem(d, hoy, tIdx); }).filter(Boolean);
 }
 
-FILT.midia = { quien: 'Todos', llego: 'ALL' };
-try { var _fm = JSON.parse(localStorage.getItem('gr_filt_midia_v1') || 'null'); if (_fm && typeof _fm === 'object') { if (_fm.quien) FILT.midia.quien = _fm.quien; if (_fm.llego) FILT.midia.llego = _fm.llego; } } catch (e) {}
+FILT.midia = { etapa: 'ALL', quien: 'Todos', llego: 'ALL' };
+try { var _fm = JSON.parse(localStorage.getItem('gr_filt_midia_v1') || 'null'); if (_fm && typeof _fm === 'object') { if (_fm.etapa) FILT.midia.etapa = _fm.etapa; if (_fm.quien) FILT.midia.quien = _fm.quien; if (_fm.llego) FILT.midia.llego = _fm.llego; } } catch (e) {}
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest ? ev.target.closest('[data-md]') : null; if (!b) return;
   FILT.midia[b.getAttribute('data-md')] = b.getAttribute('data-v');
@@ -182,30 +182,40 @@ function renderMiDia() {
   var todos = grMdItems(), f = FILT.midia;
   var pasaQ = function (it) { return f.quien === 'Todos' || it.quien === f.quien; };
   var pasaL = function (it) { return grLlegoPasa(it.d, f.llego); };
-  var vis = todos.filter(function (it) { return pasaQ(it) && pasaL(it); });
+  // 22-dic-2026 (Manuel): Etapa agrupada en Prospección y Ventas, igual que en el Pipeline (mismos grupos y nombres).
+  var esEtapa = function (it, v) { return v === 'ALL' || (v.indexOf('G:') === 0 ? grGrupoEtapa(it.d.stage) === v : grStageLabel(it.d) === v); };
+  var pasaE = function (it) { return esEtapa(it, f.etapa); };
+  var vis = todos.filter(function (it) { return pasaE(it) && pasaQ(it) && pasaL(it); });
+  var chipE = function (v, l, siempre) { var n = todos.filter(function (it) { return pasaQ(it) && pasaL(it) && esEtapa(it, v); }).length; return (n || siempre || f.etapa === v) ? grMdChip('etapa', v, l, n, v === 'ALL' ? 'Todo lo que toca atender hoy, de prospección y de ventas.' : catAyuda('stage', v) || grAyudaOpcion('stage', v)) : ''; };
+  var es = chipE('ALL', 'Todas', true);
+  ['G:prosp', 'G:ventas', ''].forEach(function (g) {
+    if (g) es += chipE(g, GR_GRUPO_ETAPA[g].t, true).replace('class="chip', 'style="border-color:' + GR_GRUPO_ETAPA[g].c + '" class="chip');
+    stageOrderK().filter(function (x) { return grGrupoEtapa(x.id) === g && !esStagePerdida(x.id); }).forEach(function (x) { es += chipE(x.label, x.label); });
+  });
   var hoyTxt = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
   // Quién atiende: Martha primero (toda la prospección), luego el equipo del portal.
   var nombres = {}; nombres[GR_PROSP_QUIEN] = 1; (((pipeCfg() || {}).equipo) || []).forEach(function (p) { if (p && p.nombre) nombres[p.nombre] = 1; }); todos.forEach(function (it) { nombres[it.quien] = 1; });
-  var qs = grMdChip('quien', 'Todos', 'Todo el equipo', todos.filter(pasaL).length);
+  var qs = grMdChip('quien', 'Todos', 'Todo el equipo', todos.filter(function (it) { return pasaE(it) && pasaL(it); }).length);
   Object.keys(nombres).sort(function (a, b) { return a === GR_PROSP_QUIEN ? -1 : b === GR_PROSP_QUIEN ? 1 : a.localeCompare(b); }).forEach(function (n) {
-    var k = todos.filter(function (it) { return it.quien === n && pasaL(it); }).length;
+    var k = todos.filter(function (it) { return it.quien === n && pasaE(it) && pasaL(it); }).length;
     if (k || f.quien === n) qs += grMdChip('quien', n, n === GR_PROSP_QUIEN ? n + ' (prospección)' : n, k);
   });
-  var ls = grMdChip('llego', 'ALL', 'Todas', todos.filter(pasaQ).length);
-  var nO = todos.filter(function (it) { return pasaQ(it) && it.k.indexOf('open3:') === 0; }).length;
+  var ls = grMdChip('llego', 'ALL', 'Todas', todos.filter(function (it) { return pasaE(it) && pasaQ(it); }).length);
+  var nO = todos.filter(function (it) { return pasaE(it) && pasaQ(it) && it.k.indexOf('open3:') === 0; }).length;
   GR_LLEGO_OPC.forEach(function (o) {
     if (o[0] === 'open3:interes_maduro' && nO) ls += grMdChip('llego', 'open3', 'Open+3 (todas)', nO);
-    var k = todos.filter(function (it) { return pasaQ(it) && it.k === o[0]; }).length;
+    var k = todos.filter(function (it) { return pasaE(it) && pasaQ(it) && it.k === o[0]; }).length;
     if (k || f.llego === o[0]) ls += grMdChip('llego', o[0], grLlegoCorto(o[0]), k, GR_LLEGO_AYUDA[o[0]]);
   });
   var urg = vis.filter(function (it) { return it.urg === 0; }).length;
   var h = '<div class="section md-wrap">'
     + '<div class="md-head"><div><div class="md-h1">Mi día</div><div class="md-h2">' + grEsc(hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)) + ' · ' + vis.length + (vis.length === 1 ? ' oportunidad por atender' : ' oportunidades por atender') + (urg ? ' · ' + urg + ' vencen hoy o antes' : '') + '</div></div>'
     + '<div class="md-h3">De arriba hacia abajo: lo primero es lo que más dinero arriesga. La prospección la atiende ' + GR_PROSP_QUIEN + ', aunque la señal haya llegado a otro buzón; la venta, su responsable.</div></div>'
+    + '<div class="md-filt"><span class="md-fl">Etapa</span>' + es + '</div>'
     + '<div class="md-filt"><span class="md-fl">A cargo de</span>' + qs + '</div>'
     + '<div class="md-filt"><span class="md-fl">Cómo llegó</span>' + ls + '</div>';
   if (!vis.length) {
-    h += '<div class="md-empty">' + (todos.length ? 'Con estos filtros no hay nada pendiente hoy. Elige «Todo el equipo» y «Todas» para ver el día completo.' : 'Nada pendiente hoy: ninguna oportunidad tiene tarea vencida, cita hoy ni cierre en 7 días. Aprieta «Actualizar» si acabas de cambiar algo en HubSpot.') + '</div>';
+    h += '<div class="md-empty">' + (todos.length ? 'Con estos filtros no hay nada pendiente hoy. Elige «Todas» en Etapa y en Cómo llegó, y «Todo el equipo», para ver el día completo.' : 'Nada pendiente hoy: ninguna oportunidad tiene tarea vencida, cita hoy ni cierre en 7 días. Aprieta «Actualizar» si acabas de cambiar algo en HubSpot.') + '</div>';
   }
   GR_MD_GRUPOS.forEach(function (g, i) {
     var arr = vis.filter(function (it) { return it.g === g.k; });
