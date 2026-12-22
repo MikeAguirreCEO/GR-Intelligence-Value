@@ -537,6 +537,8 @@
   function textoToque(o3){
     if (!o3) return '';
     if (o3.estado === 'activo') return 'Toque ' + o3.toque + ' de 3';
+    // 22-dic: pasaron los 10 días hábiles, pero no consta la entrega de los 3 WhatsApp. No se cierra sola: la revisa el equipo.
+    if (o3.estado === 'revisar_entrega') return 'Revisar: no consta que le llegaran los 3 WhatsApp';
     // No entregado (revision del 2 nov): el toque que fallo, igual en todos los casos («Toque 2 de 3 no entregado»).
     if ((o3.estado === 'no_entregado' || o3.estado === 'sin_whatsapp') && o3.toque) return 'Toque ' + o3.toque + ' de 3 no entregado' + (o3.estado === 'sin_whatsapp' ? ' · ' + (ESTADO_TOQUE[o3.estado] || 'sin WhatsApp') : '');
     return (ESTADO_TOQUE[o3.estado] || o3.estado) + (o3.toque ? ' · toque ' + o3.toque + ' de 3' : '');
@@ -560,7 +562,7 @@
   var opsDe = function(k){ return (CAT[k] || []).slice().sort(function(a, b){ return (a.orden || 0) - (b.orden || 0); }).map(function(x){ return [x.id, x.label, x.ayuda || x.label]; }); };
   function armarListas(){
     ESTADO_TOQUE = mapa('estadosToque');
-    FALLO_TOQUE = (CAT.estadosToque || []).filter(function(x){ return x.resultado === 'fallo'; }).map(function(x){ return x.id; });
+    FALLO_TOQUE = (CAT.estadosToque || []).filter(function(x){ return x.resultado === 'fallo'; }).map(function(x){ return x.id; }).concat('revisar_entrega');
     COMO_LLEGO = mapa('comoLlego'); TIPO_INTERES = mapa('tiposInteres'); CAMINO = mapa('origenes'); CANAL = mapa('canales');
     TIPO_OP = mapa('tiposOportunidad'); PARTNER = mapa('partners');
     ETAPA_CORTA = {}; TIP_ETAPA = {}; (CAT.stages || []).forEach(function(e){ ETAPA_CORTA[e.id] = e.corto || e.label; TIP_ETAPA[e.id] = e.ayuda || e.nombre; });
@@ -873,7 +875,7 @@
         ['1', 'Toque 1', 'Su último WhatsApp automático fue el toque 1'],
         ['2', 'Toque 2', 'Su último WhatsApp automático fue el toque 2'],
         ['3', 'Toque 3', 'Su último WhatsApp automático fue el toque 3 (despedida)']] },
-      { k: 'resultado', t: 'Resultado del toque', ayuda: 'Qué pasó con los toques de Open+3. Si no contesta, al 10º día hábil la oportunidad pasa a Perdida.', ops: opsDe('resultadosToque') },
+      { k: 'resultado', t: 'Resultado del toque', ayuda: 'Qué pasó con los toques de Open+3. Si no contesta, al 10º día hábil pasa a Perdida, siempre que conste la entrega de los 3 WhatsApp; si falta alguna, la revisa el equipo y aparece en «No le llegó».', ops: opsDe('resultadosToque') },
       { k: 'plantilla', t: 'Plantillas', ayuda: 'Cualquier plantilla aprobada que se le haya mandado (toques de Open+3 o enviadas a mano).', ops: [
         ['mando', 'Se le mandó', 'Recibió al menos una plantilla'],
         ['contesto', 'Contestó', 'Escribió después de la primera plantilla'],
@@ -1157,7 +1159,7 @@
       var o3 = o.o3, sigue = '';
       if (o3 && o3.estado === 'activo' && o3.t1) {
         var dia = function(n){ return fmt(masHabiles(o3.t1, n), { weekday: 'short', day: 'numeric', month: 'short' }); };
-        sigue = o3.toque === 1 ? 'Si no contesta, el toque 2 sale el ' + dia(3) + ' desde las 9:00 de su país.' : (o3.toque === 2 ? 'Si no contesta, el toque 3 (despedida) sale el ' + dia(7) + '.' : 'Si no contesta, el ' + dia(10) + ' la oportunidad pasa a Perdida.');
+        sigue = o3.toque === 1 ? 'Si no contesta, el toque 2 sale el ' + dia(3) + ' desde las 9:00 de su país.' : (o3.toque === 2 ? 'Si no contesta, el toque 3 (despedida) sale el ' + dia(7) + '.' : 'Si no contesta, el ' + dia(10) + ' la oportunidad pasa a Perdida, si consta que le llegaron los 3 WhatsApp.');
       } else if (o3) sigue = o3.estado === 'respondio' ? 'Contestó: el bot conversa con él para llevarlo a la reunión.' : (o3.detalle || textoToque(o3));
       h += '<div class="fgrid"><div class="fcol">' +
         '<div class="fcard"><div class="fh">Avance</div>' + kv([['Etapa', o.etapa.nombre], ['Fecha de cierre', plazo ? 'No aplica en prospección' : fechaCorta(o.cierre)]]) +
