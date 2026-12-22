@@ -8,6 +8,7 @@ Pedido de Manuel: en el filtro, solo las conversaciones que ya tienen cita real 
 - Ahora lee los calendarios de Mike, Migue, Daniel, Martha y Fer con el webhook `gr-portal-citas` (n8n, `GR — Portal Citas`, `vYfTk4HRBlFq7EGf`). Pide la clave, solo lectura, sin IA ni créditos.
 - Cuenta si la persona está invitada con su correo a una cita vigente: hasta 180 días atrás y 90 adelante. No cuentan canceladas, rechazadas por el prospecto, de todo el día ni con más de 15 invitados.
 - Etiqueta nueva en cada conversación: «Cita», «Rechazó la cita» o «Tuvo cita», con su fecha.
+- Los números de nuestro equipo (conversaciones de prueba) no cuentan.
 - Se vuelve a leer al abrir el portal y con Actualizar.
 
 ## Pendiente

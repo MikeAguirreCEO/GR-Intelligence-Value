@@ -689,7 +689,9 @@
       }).catch(function(e){ if (llave !== citasDe) return; citasTs = 0; citasFalla = 'No se pudieron leer los calendarios.'; console.warn('citas', e); })
       .then(function(){ pintarLista(); });
   }
-  function correosConv(c){ var op = oporDe(c); return op && op.c.correo ? [String(op.c.correo).toLowerCase()] : []; }
+  // Los números de nuestro equipo son conversaciones de prueba: no cuentan, aunque algún contacto de HubSpot traiga ese celular.
+  function esDelEquipo(c){ var t = diez(c.wa_id); return conPerdidas().some(function(o){ return (o.contactos || []).some(function(ct){ return /@greatrevenue\.com$/i.test(ct.correo || '') && (ct.c10 || ct.cel10 || ct.tel10) === t; }); }); }
+  function correosConv(c){ if (esDelEquipo(c)) return []; var op = oporDe(c); return op && op.c.correo ? [String(op.c.correo).toLowerCase()] : []; }
   function correosOtro(x){
     var op = oporOtro(x), v = x.filas.map(function(f){ return String(f.correo_prospecto || '').toLowerCase(); });
     if (op && op.ct.correo) v.push(String(op.ct.correo).toLowerCase());
