@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/portal_comun.css?v=20261217a">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="/correo_estilos.js?v=20261014c"></script>
-<script src="/portal_comun.js?v=20261217a"></script>
+<script src="/portal_comun.js?v=20261222a"></script>
 <script src="/motor_funciones.js?v=20261217a"></script>
 <script src="/documentos.js?v=20261129b"></script>
 <style>
@@ -231,9 +231,9 @@
       return '<tr><td>' + h(e) + '</td><td>' + (esAdm ? 'Administra' : 'Equipo') + '</td><td>' + g + '</td><td>' + (inv[e] ? 'Enviada el ' + h(P.fecha(inv[e])) : '<span class="vacio">Sin enviar</span>') + '</td>'
         + (adm ? '<td class="acc"><button class="s" data-invitar="' + h(e) + '">' + (inv[e] ? 'Reenviar invitación' : 'Enviar invitación') + '</button>' + (esAdm ? '' : ' <button class="s" data-quitar="' + h(e) + '">Quitar del equipo</button>') + '</td>' : '') + '</tr>';
     }).join('');
-    var cuerpo = '<p style="margin:0">Aquí está quién usa el motor de ' + h(d.marca_nombre) + '. Cada persona entra con su cuenta de Google y conecta su correo, su calendario y su Drive: así el motor envía las minutas y los seguimientos desde su propio correo y lee sus reuniones y notas.</p>'
+    var cuerpo = '<p style="margin:0">Aquí está quién usa el motor de ' + h(d.marca_nombre) + '. Cada persona entra con su cuenta de Google y conecta su correo, su calendario y su Drive' + ((c.info || {}).alta_google_texto ? '. ' + h(c.info.alta_google_texto) : ': así el motor envía las minutas y los seguimientos desde su propio correo y lee sus reuniones y notas.') + '</p>'
       + '<p class="nota" style="margin:0">Licencias en uso: <span class="uso' + (todos.length > max ? ' lleno' : '') + '">' + todos.length + ' de ' + max + '</span>, contando a quien administra.' + P.ayuda('usuarios_max') + ' ' + (adm ? 'Para sumar a alguien: agrégalo y envíale la invitación para dar de alta su Google. También te la puedes enviar a ti.' : 'Quien administra el portal agrega o quita personas.') + '</p>'
-      + '<div style="overflow-x:auto"><table class="equipo"><tr><th>Correo</th><th>Rol</th><th>Su Google' + P.ayuda('google') + '</th><th>Invitación para dar de alta' + P.ayuda('invitacion') + '</th>' + (adm ? '<th></th>' : '') + '</tr>' + filas + '</table></div>'
+      + '<div style="overflow-x:auto"><table class="equipo"><tr><th>Correo</th><th>Rol</th><th>Su Google' + P.ayuda((c.info || {}).alta_google_texto ? 'google_unidad' : 'google') + '</th><th>Invitación para dar de alta' + P.ayuda('invitacion') + '</th>' + (adm ? '<th></th>' : '') + '</tr>' + filas + '</table></div>'
       + (adm ? '<div class="acciones"><label style="flex:1;min-width:220px">Agregar a una persona (correo de Google)<input id="nuevo-usuario" type="email" placeholder="nombre@compania.com"' + (lleno ? ' disabled' : '') + '></label><button class="p" id="agregar"' + (lleno ? ' disabled' : '') + '>Agregar</button></div>'
         + (lleno ? '<p class="vacio">Ya usan todas las licencias. Quita a alguien o pide más licencias.</p>' : '')
         + '<div class="acciones"><label style="min-width:160px">Licencias adicionales<input id="lic-cuantas" type="number" min="1" max="50" value="1"></label><button class="s" id="lic-pedir">Pedir más licencias</button></div>'
