@@ -25,3 +25,5 @@ Pedido y autorizado por Manuel. Archivo: `whatsapp.html`. Servicio: flujo n8n GR
 ## Siguiente
 
 - Prueba de Manuel y sus siguientes cambios.
+
+- 23-dic (Manuel): el botón «Cronológica» sale en todas las conversaciones; antes, solo si la persona tenía más de una red.

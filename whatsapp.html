@@ -976,7 +976,7 @@
     return ls.map(function(q, i){
       var on = vista === 'red' && q === ab;
       return '<button type="button" data-red="' + esc(q.id) + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-tip="' + (i ? 'Ver solo los mensajes de esta red' : 'La red del último mensaje que sí llegó, de la persona o nuestro') + '">' + esc(nombreParte(p, q)) + (i || !varias ? '' : ' <small>· último contacto</small>') + '</button>';
-    }).join('') + (varias ? '<button type="button" data-red="crono" class="' + (vista === 'crono' ? 'on' : '') + '" aria-pressed="' + (vista === 'crono') + '" data-tip="Todos los mensajes de todas las redes, por fecha">Cronológica</button>' : '') +
+    }).join('') + (ls.length ? '<button type="button" data-red="crono" class="' + (vista === 'crono' ? 'on' : '') + '" aria-pressed="' + (vista === 'crono') + '" data-tip="' + (varias ? 'Todos los mensajes de todas las redes, por fecha' : 'Todos sus mensajes por fecha. Hasta hoy solo ha hablado por ' + esc(NOMBRE_CANAL[ls[0].canal])) + '">Cronológica</button>' : '') +
       (varias && vista === 'crono' ? '<label>Respondes por <select id="porRed">' + ls.map(function(q){ return '<option value="' + esc(q.id) + '"' + (q === ab ? ' selected' : '') + '>' + esc(nombreParte(p, q)) + '</option>'; }).join('') + '</select></label>' : '');
   }
   function marcoRedes(id){ var p = personaDe(id); return '<div class="redes" id="redes" role="group" aria-label="Red de la conversación">' + (p ? barraRedes(p) : '') + '</div><div class="aviso hestado" id="hiloEstado" role="status">' + (p ? estadoHilos(p) : '') + '</div>'; }
@@ -1006,7 +1006,7 @@
   function cuerpoChat(){
     var p = personaDe(sel), dia = '', out = '', todos = [], cola = '';
     var pon = function(ts, html){ var d = diaClave(ts); if (d !== dia) { dia = d; out += '<div class="dia">' + esc(nombreDia(ts)) + '</div>'; } out += html; };
-    if (vista !== 'crono' || !p) {
+    if (vista !== 'crono' || !p || p.partes.length < 2) { // con una sola red las dos vistas traen lo mismo
       var c = conv(sel); if (c) { c.msgs.forEach(function(m){ pon(m.ts, burbujaWa(m)); }); return out; }
       return p ? cuerpoOtro(p, otro(sel)) : '';
     }
