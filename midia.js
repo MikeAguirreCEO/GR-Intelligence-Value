@@ -45,7 +45,7 @@ var GR_LLEGO_AYUDA = {
 function grLlegoDe(d) {
   var c = (d && d.campos) || {}, ts = String(c.gr_tipo_senal || ''), cl = String(c.gr_como_llego || ''), og = String(c.gr_origen || '');
   if (ts === 'open3') return 'open3:' + (c.gr_tipo_interes || 'sin');
-  var m = { interested: 'interested', meeting_booked: 'meeting_booked', forwarded_to_the_right_person: 'forwarded', introduction: 'introduction', asked_to_circle_back_later: 'circle_back' };
+  var m = { interested: 'interested', meeting_booked: 'meeting_booked', forwarded_to_the_right_person: 'forwarded', introduction: 'introduction', asked_to_circle_back_later: 'circle_back' }; // candado-menus: regla
   if (cl) return m[cl] || 'otra';
   if (og === 'senal') return 'duo';
   if (ts === 'reply' || og === 'respuesta') return 'reply_sin';
@@ -63,17 +63,22 @@ function grLlegoPasa(d, v) {
   if (v === 'senales') return k !== 'antes';
   return k === v;
 }
+// Opciones de «Cómo llegó» para Pipeline y Mi día (23-dic-2026, Manuel): «Todas las señales» y «Open+3» son totales y traen sus partes debajo.
+function grLlegoChips(cuenta, chip, actual) {
+  var n = function (v) { return cuenta(function (d) { return grLlegoPasa(d, v); }); }, partes = '', o3 = '', hueco = '\u0000';
+  GR_LLEGO_OPC.forEach(function (o) {
+    if (o[0] === 'antes') return;
+    var es3 = o[0].indexOf('open3:') === 0, c = n(o[0]), h = c || actual === o[0] ? chip(o[0], grLlegoCorto(o[0]), c, GR_LLEGO_AYUDA[o[0]]) : '';
+    if (!es3) partes += h; else { if (!o3 && partes.indexOf(hueco) < 0) partes += hueco; o3 += h; }
+  });
+  var n3 = n('open3');
+  partes = partes.replace(hueco, function () { return n3 || o3 || actual === 'open3' ? grGrupoChips(chip('open3', 'Open+3', n3, 'Total de los tipos de Open+3 que trae debajo.'), o3) : ''; });
+  return chip('ALL', 'Todas', n('ALL'), 'Todas, vengan o no de una señal.') + grGrupoChips(chip('senales', 'Todas las señales', n('senales'), 'Total de las señales que trae debajo.'), partes, '#7D2AE4') + chip('antes', grLlegoCorto('antes'), n('antes'), GR_LLEGO_AYUDA.antes);
+}
 // Fila de filtro para el Pipeline (la llama grPipeFiltrosHTML con sus propias funciones de chip y conteo).
 function grLlegoFila(cuenta, chip, fila) {
-  var f = FILT.pipeline, h = chip('llego', 'ALL', 'Todas', cuenta('llego', function () { return true; }));
-  h += chip('llego', 'senales', 'Todas las señales', cuenta('llego', function (d) { return grLlegoDe(d) !== 'antes'; }), ' style="border-color:#7D2AE480;"');
-  var nO = cuenta('llego', function (d) { return grLlegoDe(d).indexOf('open3:') === 0; });
-  GR_LLEGO_OPC.forEach(function (o) {
-    if (o[0] === 'open3:interes_maduro' && (nO || f.llego === 'open3')) h += chip('llego', 'open3', 'Open+3 (todas)', nO);
-    var n = cuenta('llego', function (d) { return grLlegoDe(d) === o[0]; });
-    if (n || f.llego === o[0]) h += chip('llego', o[0], grLlegoCorto(o[0]), n, grAyAttr(GR_LLEGO_AYUDA[o[0]] || ''));
-  });
-  return fila('Cómo llegó', 'pipeline.f.llego', h);
+  var f = FILT.pipeline;
+  return fila('Cómo llegó', 'pipeline.f.llego', grLlegoChips(function (p) { return cuenta('llego', p); }, function (v, l, n, a) { return chip('llego', v, l, n, grAyAttr(a)); }, f.llego), 'llego', f.llego && f.llego !== 'ALL');
 }
 
 // ---- Quién atiende ----
@@ -120,7 +125,7 @@ function grMdItem(d, hoy, tIdx) {
   var pendiente = vence || rojo;
   var citaHoy = grCitasDe(d).some(function (c) { return c.estado === 'agendada' && c.dia === hoy; });
   var cierre = grMdDia(d.closedate);
-  var cierraYa = ['presentationscheduled', 'decisionmakerboughtin', 'contractsent'].indexOf(st) >= 0 && cierre && grMdDias(hoy, cierre) <= 7;
+  var cierraYa = ['presentationscheduled', 'decisionmakerboughtin', 'contractsent'].indexOf(st) >= 0 && cierre && grMdDias(hoy, cierre) <= 7; // candado-menus: regla
   var retomar = grMdDia(d.fechaRetomar || (d.campos || {}).gr_fecha_retomar || '');
   var g = null;
   if (citaHoy || cierraYa) g = 'dinero';
@@ -186,12 +191,9 @@ function renderMiDia() {
   var esEtapa = function (it, v) { return v === 'ALL' || (v.indexOf('G:') === 0 ? grGrupoEtapa(it.d.stage) === v : grStageLabel(it.d) === v); };
   var pasaE = function (it) { return esEtapa(it, f.etapa); };
   var vis = todos.filter(function (it) { return pasaE(it) && pasaQ(it) && pasaL(it); });
-  var chipE = function (v, l, siempre) { var n = todos.filter(function (it) { return pasaQ(it) && pasaL(it) && esEtapa(it, v); }).length; return (n || siempre || f.etapa === v) ? grMdChip('etapa', v, l, n, v === 'ALL' ? 'Todo lo que toca atender hoy, de prospección y de ventas.' : catAyuda('stage', v) || grAyudaOpcion('stage', v)) : ''; };
-  var es = chipE('ALL', 'Todas', true);
-  ['G:prosp', 'G:ventas', ''].forEach(function (g) {
-    if (g) es += chipE(g, GR_GRUPO_ETAPA[g].t, true).replace('class="chip', 'style="border-color:' + GR_GRUPO_ETAPA[g].c + '" class="chip');
-    stageOrderK().filter(function (x) { return grGrupoEtapa(x.id) === g && !esStagePerdida(x.id); }).forEach(function (x) { es += chipE(x.label, x.label); });
-  });
+  var de = function (a, b) { var l = todos.filter(function (it) { return a(it) && b(it); }); return function (p) { return l.filter(function (it) { return p(it.d); }).length; }; };
+  var cE = de(pasaQ, pasaL), cQ = de(pasaE, pasaL), cL = de(pasaE, pasaQ), si = function () { return true; };
+  var es = grEtapaChips(todos.map(function (it) { return it.d; }), cE, function (v, l, n) { return grMdChip('etapa', v, l, n, v === 'ALL' ? 'Todo lo que toca atender hoy, de prospección y de ventas.' : catAyuda('stage', v) || grAyudaOpcion('stage', v)); }, f.etapa);
   var hoyTxt = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
   // Quién atiende: Martha primero (toda la prospección), luego el equipo del portal.
   var nombres = {}; nombres[GR_PROSP_QUIEN] = 1; (((pipeCfg() || {}).equipo) || []).forEach(function (p) { if (p && p.nombre) nombres[p.nombre] = 1; }); todos.forEach(function (it) { nombres[it.quien] = 1; });
@@ -200,20 +202,14 @@ function renderMiDia() {
     var k = todos.filter(function (it) { return it.quien === n && pasaE(it) && pasaL(it); }).length;
     if (k || f.quien === n) qs += grMdChip('quien', n, n === GR_PROSP_QUIEN ? n + ' (prospección)' : n, k);
   });
-  var ls = grMdChip('llego', 'ALL', 'Todas', todos.filter(function (it) { return pasaE(it) && pasaQ(it); }).length);
-  var nO = todos.filter(function (it) { return pasaE(it) && pasaQ(it) && it.k.indexOf('open3:') === 0; }).length;
-  GR_LLEGO_OPC.forEach(function (o) {
-    if (o[0] === 'open3:interes_maduro' && nO) ls += grMdChip('llego', 'open3', 'Open+3 (todas)', nO);
-    var k = todos.filter(function (it) { return pasaE(it) && pasaQ(it) && it.k === o[0]; }).length;
-    if (k || f.llego === o[0]) ls += grMdChip('llego', o[0], grLlegoCorto(o[0]), k, GR_LLEGO_AYUDA[o[0]]);
-  });
+  var ls = grLlegoChips(cL, function (v, l, n, a) { return grMdChip('llego', v, l, n, a); }, f.llego);
   var urg = vis.filter(function (it) { return it.urg === 0; }).length;
   var h = '<div class="section md-wrap">'
     + '<div class="md-head"><div><div class="md-h1">Mi día</div><div class="md-h2">' + grEsc(hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)) + ' · ' + vis.length + (vis.length === 1 ? ' oportunidad por atender' : ' oportunidades por atender') + (urg ? ' · ' + urg + ' vencen hoy o antes' : '') + '</div></div>'
     + '<div class="md-h3">De arriba hacia abajo: lo primero es lo que más dinero arriesga. La prospección la atiende ' + GR_PROSP_QUIEN + ', aunque la señal haya llegado a otro buzón; la venta, su responsable.</div></div>'
-    + '<div class="md-filt"><span class="md-fl">Etapa</span>' + es + '</div>'
-    + '<div class="md-filt"><span class="md-fl">A cargo de</span>' + qs + '</div>'
-    + '<div class="md-filt"><span class="md-fl">Cómo llegó</span>' + ls + '</div>';
+    + '<div class="md-filt"><span class="md-fl">Etapa</span>' + es + grSuma(f.etapa !== 'ALL', vis.length, cE(si)) + '</div>'
+    + '<div class="md-filt"><span class="md-fl">A cargo de</span>' + qs + grSuma(f.quien !== 'Todos', vis.length, cQ(si)) + '</div>'
+    + '<div class="md-filt"><span class="md-fl">Cómo llegó</span>' + ls + grSuma(f.llego !== 'ALL', vis.length, cL(si)) + '</div>';
   if (!vis.length) {
     h += '<div class="md-empty">' + (todos.length ? 'Con estos filtros no hay nada pendiente hoy. Elige «Todas» en Etapa y en Cómo llegó, y «Todo el equipo», para ver el día completo.' : 'Nada pendiente hoy: ninguna oportunidad tiene tarea vencida, cita hoy ni cierre en 7 días. Aprieta «Actualizar» si acabas de cambiar algo en HubSpot.') + '</div>';
   }

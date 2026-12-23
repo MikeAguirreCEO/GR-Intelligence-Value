@@ -416,6 +416,11 @@ body {
   font-weight: 600;
 }
 .chip:hover { color: var(--text); }
+/* 23-dic-2026 (Manuel): los totales de un filtro traen sus partes debajo; no se suman aparte. */
+.fgrupo { flex:1 1 100%; display:flex; flex-direction:column; gap:6px; --g:#6B7280; }
+.fgrupo > .chip { align-self:flex-start; font-weight:800; } .fgrupo > .chip:not(.active) { border-color:var(--g); }
+.fpartes { display:flex; flex-wrap:wrap; gap:6px; margin-left:12px; padding-left:10px; border-left:2px solid var(--g); }
+.fsuma { margin-left:auto; font-size:12px; color:var(--text-dim); font-variant-numeric:tabular-nums; white-space:nowrap; } .fnota { font-size:12px; color:var(--text-dim); align-self:center; }
 /* 17dic2026 (Mike): submenú de Pendientes y vista Reuniones pendientes; botones de 40 px y letra de 14 px. */
 .gr-subtabs { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
 .gr-subtab { min-height:40px; padding:8px 18px; font-size:14px; font-weight:600; border-radius:20px; border:1px solid var(--border); background:var(--bg-3); color:var(--text-dim); cursor:pointer; }
@@ -951,12 +956,13 @@ var GR_AYUDA_ETAPA={'Señal':'El prospecto dio una señal de interés (abrió, h
 var GR_AYUDA_FIJA={
   stage:{ALL:'Todas las oportunidades de Pipeline, menos las perdidas.','G:prosp':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Hasta que se hace la reunión.','G:ventas':'Ventas: Educación, Propuesta y Aprobación. Ya hubo reunión.','G:renov':'Clientes con una renovación en curso.'},
   persona:{Todos:'Todas, sin importar quién lleva la cuenta.',Otro:'Oportunidades que no tienen responsable.'},
-  lider:{ALL:'Todas, sin importar quién lidera el producto.'},
-  apoyo:{ALL:'Todas, tengan o no apoyo.',SIN:'Oportunidades donde nadie más acompaña en las reuniones.'},
-  tiempo:{ALL:'Todas, vayan o no en tiempo.',fuera:'Lleva en su etapa más días que el plazo de esa etapa.',porvencer:'Está por llegar al plazo de su etapa.',enplazo:'Va dentro del plazo de su etapa.',cierrevencido:'La fecha en que esperamos firmar ya pasó y sigue abierta.',sincierre:'No tiene fecha en que esperamos firmar.'},
+  lider:{ALL:'Todas, sin importar quién lidera el producto.',SIN:'Su producto no tiene líder en la ficha del portal, o no tiene producto.'},
+  apoyo:{ALL:'Todas, tengan o no apoyo.',CON:'Total de las que tienen al menos una persona de apoyo.',SIN:'Oportunidades donde nadie más acompaña en las reuniones.'},
+  tiempo:{ALL:'Todas, vayan o no en tiempo.',fuera:'Lleva en su etapa más días que el plazo de esa etapa.',porvencer:'Está por llegar al plazo de su etapa.',enplazo:'Va dentro del plazo de su etapa.',aparcada:'Está en pausa hasta su fecha de retomar.',sinplazo:'Ya se perdió, o su etapa no tiene plazo.',cierrevencido:'La fecha en que esperamos firmar ya pasó y sigue abierta.',sincierre:'No tiene fecha en que esperamos firmar.'},
+  fcie:{ALL:'Todas, sin importar su fecha de cierre.',cierrevencido:'La fecha en que esperamos firmar ya pasó y sigue abierta.',vigente:'Tiene fecha para firmar y todavía no pasa.',sincierre:'Sigue abierta y no tiene fecha en que esperamos firmar.',perdida:'Ya se perdió: su fecha de cierre no cuenta.'},
   prod:{ALL:'Todos los productos.',Otros:'Lo que no es uno de los 14 productos oficiales o no tiene producto: Pintaando, IMMMU, Excepciones, internas o sin dato.'},
   fper:{todo:'Sin límite de fechas.',u30:'Los últimos 30 días, hoy incluido.',u7:'Los últimos 7 días, hoy incluido.',ayer:'Solo ayer.',hoy:'Solo hoy.',p7:'De hoy a los próximos 7 días.',p30:'De hoy a los próximos 30 días.',rango:'Elige el día inicial y el final.'},
-  cita:{ALL:'Con un rango de fechas: todas las citas del rango, agendadas, realizadas y no realizadas, de cualquier etapa, Discovery o Siguientes pasos. Es la suma de las tres. Sin rango: todas las oportunidades.',agendada:'La cita todavía no ocurre, o ya pasó y falta confirmar que se realizó.',realizada:'Hubo prueba de que se realizó: grabación, envío de siguientes pasos o confirmación del equipo.',no_realizada:'La cita no ocurrió y está pendiente de reagendar.',sin:'Oportunidades sin ninguna cita registrada: a quién falta agendar, o una cita que el motor no registró. Con un rango de fechas se usa el día en que se creó la oportunidad.'},
+  cita:{ALL:'Sin rango de fechas: todas las oportunidades. Con rango: las que tienen al menos una cita en esas fechas.',con:'Oportunidades con al menos una cita. Debajo se cuentan citas: una oportunidad puede tener varias.',agendada:'La cita todavía no ocurre, o ya pasó y falta confirmar que se realizó.',realizada:'Hubo prueba de que se realizó: grabación, envío de siguientes pasos o confirmación del equipo.',no_realizada:'La cita no ocurrió y está pendiente de reagendar.',sin:'Oportunidades sin ninguna cita registrada: a quién falta agendar, o una cita que el motor no registró. Con un rango de fechas se usa el día en que se creó la oportunidad.'},
   faltan:{toggle:'Solo las oportunidades a las que les falta Producto, Responsable, origen, tipo o partner.'},
   // ==== GLOSARIO DEL TABLERO (16nov2026, Mike: "que haya esta definición de qué estamos viendo") ====
   // Una sola fuente para la «i» de ayuda de cada recuadro, filtro, columna y sección. Se usa con grI('clave').
@@ -1010,7 +1016,11 @@ var GR_AYUDA_FIJA={
     'pipeline.f.resp':'Quien lleva la cuenta. Es un campo de cada oportunidad: nace igual al líder del producto y se puede cambiar en la ficha.',
     'pipeline.f.fecha':'Se aplica al día en que se lleva a cabo la cita, con cualquier opción de Cita. Con Sin cita registrada se aplica al día en que se creó la oportunidad. Próximos 7 y 30 días sirven para ver las citas que vienen.',
     'pipeline.f.llego':'La etiqueta de la respuesta que creó la oportunidad (Interested, Meeting booked, Forwarded, Introduction, Circle back) o, si nació por aperturas, Open+3 con su tipo de interés. Se guarda al nacer y no cambia. «Sin señal» son clientes, renovaciones, referidos, eventos y oportunidades anteriores al motor.',
-    'pipeline.f.cita':'Citas por el día en que se llevan a cabo. Con un rango de fechas, Todas son todas las citas del rango (agendadas, realizadas y no realizadas, de cualquier etapa, Discovery o Siguientes pasos) y es la suma de las tres. Cuenta igual que el recuadro Citas. Sin cita registrada: oportunidades sin ninguna cita, por el día en que se crearon.',
+    'pipeline.f.cita':'Con cita y Sin cita cuentan oportunidades. Agendada, Realizada y No se realizó cuentan citas, por el día en que se llevan a cabo, y una oportunidad puede tener varias. El recuadro Citas suma las agendadas y las realizadas; con un rango de fechas, también las que no se realizaron. Con un rango de fechas, Sin cita registrada va aparte, porque usa el día en que se creó la oportunidad.',
+    'pipeline.f.etapa':'Prospección y Ventas son totales: ya incluyen las etapas que traen debajo. Todas incluye también las perdidas, igual que la lista.',
+    'pipeline.f.apoyo':'Quien acompaña en las reuniones. Se marca en cada oportunidad, en la ficha. Con apoyo y Sin apoyo suman el total; una oportunidad con dos personas de apoyo sale en las dos, pero cuenta una vez en Con apoyo.',
+    'pipeline.f.tiempo':'Días que lleva la oportunidad en su etapa contra el plazo que el portal le da a esa etapa.',
+    'pipeline.f.cierre':'Si la fecha en que esperamos firmar ya pasó, sigue vigente o falta.',
     'pipeline.f.faltan':'Oportunidades a las que les falta Producto, Responsable, origen, tipo o partner.',
     'pipeline.f.acciones':'Completar datos de todas: el motor llena lo que está vacío en todas las oportunidades; nunca cambia lo que ya tiene valor.',
     'pipeline.f.buscar':'Busca en el cliente, la oportunidad, el contacto y su puesto, las personas de la cuenta y el producto.',
@@ -1751,7 +1761,7 @@ let recapFilters = {
 };
 // ===== Estado unificado de filtros (homologado) =====
 var FILT = {
-  pipeline:   { persona:'Todos', lider:'ALL', apoyo:'ALL', tiempo:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', stage:'ALL', monto:0, excludeP:false, nueva:'ALL', cierre:'ALL', fcampo:'creacion', fper:'todo', fdesde:'', fhasta:'', faltan:false, cita:'ALL', llego:'ALL' },
+  pipeline:   { persona:'Todos', lider:'ALL', apoyo:'ALL', tiempo:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', stage:'ALL', monto:0, excludeP:false, nueva:'ALL', cierre:'ALL', fcampo:'creacion', fper:'todo', fdesde:'', fhasta:'', faltan:false, cita:'ALL', llego:'ALL', fcie:'ALL' },
   pendientes: { persona:'Todos', lider:'ALL', apoyo:'ALL', stage:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', sort:'urgency', nueva:'ALL', fper:'todo', fdesde:'', fhasta:'', q:'' },
   alertas:    { persona:'Todos', lider:'ALL', apoyo:'ALL', tiempo:'ALL', sem:'ALL', grupo:'ALL', prod:'ALL', stage:'ALL', monto:0, categoria:'ALL', accion:'ALL', sort:'monto_desc', q:'' },
   recap:      { persona:'Todos', grupo:'ALL', prod:'ALL' }
@@ -1762,6 +1772,8 @@ FILT.pipeline.q = '';
 try { var _fp = JSON.parse(localStorage.getItem('gr_filt_pipeline_v2') || 'null'); if (_fp && typeof _fp === 'object') Object.keys(FILT_PIPELINE_BASE).forEach(function(k){ if (_fp[k] !== undefined) FILT.pipeline[k] = _fp[k]; }); } catch (e) {}
 // 25oct2026 (Mike): Semaforo, Grupo, Monto, Nuevas, Fecha de cierre por rango y Excluir P_ ya no existen en Pipeline.
 ['sem','grupo','nueva','cierre'].forEach(function(k){ FILT.pipeline[k]='ALL'; }); FILT.pipeline.monto=0; FILT.pipeline.excludeP=false; FILT.pipeline.fcampo='creacion';
+// 23-dic-2026: la fecha de cierre es su propio filtro; lo que se habia guardado en Semaforo de tiempos pasa ahi.
+if(['cierrevencido','sincierre'].indexOf(FILT.pipeline.tiempo)>=0){ FILT.pipeline.fcie=FILT.pipeline.tiempo; FILT.pipeline.tiempo='ALL'; }
 if(['todo','u30','u7','ayer','hoy','p7','p30','rango'].indexOf(FILT.pipeline.fper)<0) FILT.pipeline.fper='todo';
 function guardarFiltrosPipeline(){ try { localStorage.setItem('gr_filt_pipeline_v2', JSON.stringify(FILT.pipeline)); } catch (e) {} }
 function hayFiltrosPipeline(){ return Object.keys(FILT_PIPELINE_BASE).some(function(k){ if((k==='fdesde'||k==='fhasta')&&FILT.pipeline.fper!=='rango') return false; if(k==='fcampo'&&(FILT.pipeline.fper||'todo')==='todo') return false; return String(FILT.pipeline[k]) !== String(FILT_PIPELINE_BASE[k]); }); }
@@ -2934,6 +2946,23 @@ var GR_GRUPO_ETAPA={'G:prosp':{t:'Prospección',c:'#DB0540'},'G:ventas':{t:'Vent
 function GR_ETAPAS_VENTAS_(){ return catIds(catEtapasFase('venta').filter(function(s){ return s.prioridad<=9; })); }
 var GR_FECHA_OPC=[['todo','Todo'],['u30','Últimos 30 días'],['u7','Últimos 7 días'],['ayer','Ayer'],['hoy','Hoy'],['p7','Próximos 7 días'],['p30','Próximos 30 días'],['rango','Rango']];
 var GR_TIEMPO_OPC=[['ALL','Todos',''],['fuera','Fuera de plazo','Etapa'],['porvencer','Por vencer','Etapa'],['enplazo','En plazo','Etapa'],['cierrevencido','Cierre vencido','Cierre'],['sincierre','Sin fecha de cierre','Cierre']];
+// Filtros de Pipeline que cuadran (23-dic-2026, Manuel): cada oportunidad cae en una sola opción por fila.
+var GR_SEM_OPC=[['ALL','Todos'],['fuera','Fuera de plazo'],['porvencer','Por vencer'],['enplazo','En plazo'],['aparcada','Aparcada'],['sinplazo','Sin plazo']];
+var GR_CIERRE_OPC=[['ALL','Todos'],['cierrevencido','Vencido'],['vigente','Vigente'],['sincierre','Sin fecha'],['perdida','Perdida']];
+function grSemDe(d){ return esStagePerdida(d.stage)?'sinplazo':({rojo:'fuera',amarillo:'porvencer',verde:'enplazo',aparcada:'aparcada'})[d.semaforo]||'sinplazo'; }
+function grCierreDe(d){ return esStagePerdida(d.stage)?'perdida':grTiempoDe(d,'sincierre')?'sincierre':grTiempoDe(d,'cierrevencido')?'cierrevencido':'vigente'; }
+// Un total con sus partes debajo, y lo que suma la fila. Los usan Pipeline y Mi día (midia.js).
+function grGrupoChips(total,partes,color){ return '<div class="fgrupo"'+(color?' style="--g:'+color+'"':'')+'>'+total+(partes?'<div class="fpartes">'+partes+'</div>':'')+'</div>'; }
+function grSuma(elegido,n,total){ return '<span class="fsuma" title="Cada oportunidad cuenta una sola vez en esta fila">'+(elegido?n+' de '+total:'Suman '+total)+'</span>'; }
+// Fila Etapa: cada grupo con sus etapas. Si una oportunidad trae una etapa que no está en el portal, sale con su nombre.
+function grEtapaChips(deals,cuenta,chip,actual){
+  var et=stageOrderK().slice(), h=chip('ALL','Todas',cuenta(function(){ return true; }),'');
+  deals.forEach(function(d){ if(!et.some(function(x){ return String(x.id)===String(d.stage); })) et.push({id:d.stage,label:grStageLabel(d)}); });
+  ['G:prosp','G:ventas',''].forEach(function(g){
+    var partes=et.filter(function(x){ return grGrupoEtapa(x.id)===g; }).map(function(x){ var n=cuenta(function(d){ return String(d.stage)===String(x.id); }); return n||actual===x.label?chip(x.label,x.label,n,''):''; }).join('');
+    h+=g?grGrupoChips(chip(g,GR_GRUPO_ETAPA[g].t,cuenta(function(d){ return grGrupoEtapa(d.stage)===g; }),''),partes,GR_GRUPO_ETAPA[g].c):partes;
+  });
+  return h; }
 var GR_CITA_REG_OPC=[['ALL','Todas'],['agendada','Agendada'],['realizada','Realizada'],['no_realizada','No se realizó'],['sin','Sin cita registrada']];
 // ==== AYUDA «i» DEL TABLERO (16nov2026, Mike: «que podamos tener la ayuda de posicionarnos en cualquier tema importante») ====
 // UN solo mecanismo: grI('clave') pinta la «i» con la definicion del glosario (GR_AYUDA_FIJA.tablero). Se abre al pasar
@@ -3000,14 +3029,15 @@ function grRangoPipe(){ var f=FILT.pipeline; return (f.fper&&f.fper!=='todo')?gr
 function grPipePasa(d, excepto){ var f=FILT.pipeline, ex=function(k){ return excepto && excepto.indexOf(k)>=0; };
   if(!ex('etapa')){ var st=f.stage||'ALL'; if(st==='G:prosp'){ if(GR_ETAPAS_PROSP_().indexOf(String(d.stage))<0) return false; } else if(st==='G:ventas'){ if(GR_ETAPAS_VENTAS_().indexOf(String(d.stage))<0) return false; } else if(st!=='ALL' && grStageLabel(d)!==st) return false; }
   if(!ex('persona') && f.persona && f.persona!=='Todos'){ var ps=personasDeItem(d); if(f.persona==='Otro'){ if(ps.length) return false; } else if(ps.indexOf(f.persona)<0) return false; }
-  if(!ex('lider') && f.lider && f.lider!=='ALL' && grLiderDe(d)!==f.lider) return false;
-  if(!ex('apoyo') && f.apoyo && f.apoyo!=='ALL'){ var ap=grApoyoDe(d); if(f.apoyo==='SIN'){ if(ap.length) return false; } else if(ap.indexOf(f.apoyo)<0) return false; }
-  if(!ex('tiempo') && f.tiempo && f.tiempo!=='ALL' && !grTiempoDe(d,f.tiempo)) return false;
+  if(!ex('lider') && f.lider && f.lider!=='ALL' && (grLiderDe(d)||'SIN')!==f.lider) return false;
+  if(!ex('apoyo') && f.apoyo && f.apoyo!=='ALL'){ var ap=grApoyoDe(d); if(f.apoyo==='SIN'){ if(ap.length) return false; } else if(f.apoyo==='CON'){ if(!ap.length) return false; } else if(ap.indexOf(f.apoyo)<0) return false; }
+  if(!ex('tiempo') && f.tiempo && f.tiempo!=='ALL' && grSemDe(d)!==f.tiempo) return false;
+  if(!ex('fcie') && f.fcie && f.fcie!=='ALL' && grCierreDe(d)!==f.fcie) return false;
   if(!ex('prod') && f.prod && f.prod!=='ALL' && prodOficial(d.prod)!==prodFiltroValor(f.prod)) return false;
   if(!ex('llego') && f.llego && f.llego!=='ALL' && typeof grLlegoPasa==='function' && !grLlegoPasa(d,f.llego)) return false;
   var ci=ex('cita')?'ALL':(f.cita||'ALL'), rg=ex('fecha')?null:grRangoPipe();
   if(ci==='sin'){ if(grCitasDe(d).length) return false; if(rg){ var vc=grDiaDe(d.createdate); if(!vc||vc<rg[0]||vc>rg[1]) return false; } }
-  else if((ci!=='ALL'||rg) && !grCitasEnRango(d,rg,ci).length) return false;
+  else if((ci!=='ALL'||rg) && !grCitasEnRango(d,rg,ci==='con'?'ALL':ci).length) return false;
   if(!ex('faltan') && !faltanPasa(d)) return false;
   if(!ex('q') && !pipeQPasa(d)) return false;
   return true; }
@@ -3015,45 +3045,44 @@ function grPipeFiltrosHTML(pool){
   var f=FILT.pipeline, H_APOYO='';
   var cuenta=function(k, prueba){ return pool.filter(function(d){ return grPipePasa(d,[k]) && prueba(d); }).length; };
   var chip=function(k,v,label,n,extra){ var on=String(f[k]||'')===String(v); return '<button class="chip '+(on?'active':'')+'" data-f="pipeline" data-k="'+k+'" data-v="'+grEsc(v)+'"'+(extra||'')+catTitulo(k,v,extra)+'>'+grEsc(label)+(n===null||n===undefined?'':' '+n)+'</button>'; };
-  var fila=function(titulo, clave, cuerpo){ return '<div class="filters"><span class="filter-label">'+titulo+' '+grI(clave)+'</span>'+cuerpo+'</div>'; };
+  var vis=pool.filter(function(d){ return grPipePasa(d); }).length, si=function(){ return true; };
+  // Con k, la fila dice cuánto suman sus opciones (o «n de total» si ya hay una elegida).
+  var fila=function(titulo, clave, cuerpo, k, elegido){ return '<div class="filters"><span class="filter-label">'+titulo+' '+grI(clave)+'</span>'+cuerpo+(k?grSuma(elegido,vis,cuenta(k,si)):'')+'</div>'; };
   var H='';
   // Etapa
-  var et=chip('stage','ALL','Todos',cuenta('etapa',function(d){return !esStagePerdida(d.stage);}));
-  et+=chip('stage','G:prosp','Prospección',cuenta('etapa',function(d){ return GR_ETAPAS_PROSP_().indexOf(String(d.stage))>=0; }),' style="border-color:#DB054080;"');
-  stageOrder().filter(function(x){ return GR_ETAPAS_PROSP_().indexOf(String(x.id))>=0; }).forEach(function(x){ var n=cuenta('etapa',function(d){ return String(d.stage)===String(x.id); }); if(n||f.stage===x.label) et+=chip('stage',x.label,x.label,n); });
-  et+=chip('stage','G:ventas','Ventas',cuenta('etapa',function(d){ return GR_ETAPAS_VENTAS_().indexOf(String(d.stage))>=0; }),' style="border-color:#62D17580;"');
-  stageOrder().filter(function(x){ return GR_ETAPAS_VENTAS_().indexOf(String(x.id))>=0; }).forEach(function(x){ var n=cuenta('etapa',function(d){ return String(d.stage)===String(x.id); }); if(n||f.stage===x.label) et+=chip('stage',x.label,x.label,n); });
-  stageOrderK().filter(function(x){ return GR_ETAPAS_PROSP_().indexOf(String(x.id))<0 && GR_ETAPAS_VENTAS_().indexOf(String(x.id))<0; }).forEach(function(x){ var n=cuenta('etapa',function(d){ return String(d.stage)===String(x.id); }); if(n) et+=chip('stage',x.label,x.label,n); });
-  H+=fila('Etapa','comun.f.etapa',et);
+  var et=grEtapaChips(pool,function(p){ return cuenta('etapa',p); },function(v,l,n){ return chip('stage',v,l,n,v==='ALL'?grAyAttr('Todas las oportunidades de Pipeline, también las perdidas.'):''); },f.stage);
+  H+=fila('Etapa','pipeline.f.etapa',et,'etapa',f.stage&&f.stage!=='ALL');
   // 20dic2026 (Mike): Cómo llegó, con las etiquetas de la respuesta que creó la oportunidad y Open+3 por tipo de interés.
   if(typeof grLlegoFila==='function'){ try{ H+=grLlegoFila(cuenta, chip, fila); }catch(e){ console.warn('Cómo llegó', e); } }
   // Responsable
   var resp=chip('persona','Todos','Todos',cuenta('persona',function(){return true;}));
   var nombresR={}; (((pipeCfg()||{}).equipo)||[]).forEach(function(p){ if(p&&p.nombre) nombresR[p.nombre]=1; }); pool.forEach(function(d){ var r=grRespDe(d); if(r) nombresR[r]=1; });
   Object.keys(nombresR).sort().forEach(function(n){ resp+=chip('persona',n,n,cuenta('persona',function(d){ return grRespDe(d)===n; })); });
-  var sinR=cuenta('persona',function(d){ return !grRespDe(d); }); if(sinR) resp+=chip('persona','Otro','Sin responsable',sinR);
-  H+=fila('Responsable','pipeline.f.resp',resp);
+  var sinR=cuenta('persona',function(d){ return !grRespDe(d); }); if(sinR||f.persona==='Otro') resp+=chip('persona','Otro','Sin responsable',sinR);
+  H+=fila('Responsable','pipeline.f.resp',resp,'persona',f.persona&&f.persona!=='Todos');
   // Lider
   var lid=chip('lider','ALL','Todos',cuenta('lider',function(){return true;}));
   var nombresL={}; (((pipeCfg()||{}).productos)||[]).forEach(function(x){ var l=grEquipoNombre(x.lidera); if(l) nombresL[l]=1; }); pool.forEach(function(d){ var l=grLiderDe(d); if(l) nombresL[l]=1; });
   Object.keys(nombresL).sort().forEach(function(n){ lid+=chip('lider',n,n,cuenta('lider',function(d){ return grLiderDe(d)===n; })); });
-  var apo=chip('apoyo','ALL','Todos',cuenta('apoyo',function(){return true;}));
+  var sinL=cuenta('lider',function(d){ return !grLiderDe(d); }); if(sinL||f.lider==='SIN') lid+=chip('lider','SIN','Sin líder',sinL);
+  var apo='', apoN=0, apoT=cuenta('apoyo',function(d){ return grApoyoDe(d).length>0; });
   // 25oct2026 (Mike): todo el equipo del portal aparece en Apoyo, aunque hoy no acompane en ninguna.
   var nombresA={}; (((pipeCfg()||{}).equipo)||[]).forEach(function(p){ if(p&&p.nombre) nombresA[p.nombre]=1; }); pool.forEach(function(d){ grApoyoDe(d).forEach(function(n){ nombresA[n]=1; }); });
-  Object.keys(nombresA).sort().forEach(function(n){ apo+=chip('apoyo',n,n,cuenta('apoyo',function(d){ return grApoyoDe(d).indexOf(n)>=0; })); });
-  apo+=chip('apoyo','SIN','Sin apoyo',cuenta('apoyo',function(d){ return !grApoyoDe(d).length; }));
-  H_APOYO=fila('Apoyo','comun.f.apoyo',apo);
-  H+=fila('Líder','comun.f.lider',lid);
+  Object.keys(nombresA).sort().forEach(function(n){ var c=cuenta('apoyo',function(d){ return grApoyoDe(d).indexOf(n)>=0; }); apoN+=c; apo+=chip('apoyo',n,n,c); });
+  if(apoN>apoT){ var dos=cuenta('apoyo',function(d){ return grApoyoDe(d).length>1; }); apo+='<span class="fnota">'+dos+(dos===1?' tiene':' tienen')+' más de una persona de apoyo</span>'; }
+  apo=chip('apoyo','ALL','Todos',cuenta('apoyo',si))+grGrupoChips(chip('apoyo','CON','Con apoyo',apoT),apo)+chip('apoyo','SIN','Sin apoyo',cuenta('apoyo',function(d){ return !grApoyoDe(d).length; }));
+  H_APOYO=fila('Apoyo','pipeline.f.apoyo',apo,'apoyo',f.apoyo&&f.apoyo!=='ALL');
+  H+=fila('Líder','comun.f.lider',lid,'lider',f.lider&&f.lider!=='ALL');
   H+=H_APOYO;
   // Semaforo de tiempos
-  var ti='', grupoAnt='';
-  GR_TIEMPO_OPC.forEach(function(o){ if(o[2] && o[2]!==grupoAnt){ ti+='<span style="font-size:11px;color:#6B7280;margin-left:6px;">'+o[2]+':</span>'; grupoAnt=o[2]; } ti+=chip('tiempo',o[0],o[1],o[0]==='ALL'?cuenta('tiempo',function(){return true;}):cuenta('tiempo',function(d){ return grTiempoDe(d,o[0]); })); });
-  H+=fila('Semáforo de tiempos','comun.f.tiempo',ti);
+  var opcs=function(k,ops,de){ return ops.map(function(o){ return chip(k,o[0],o[1],cuenta(k,function(d){ return o[0]==='ALL'||de(d)===o[0]; })); }).join(''); };
+  H+=fila('Semáforo de tiempos','pipeline.f.tiempo',opcs('tiempo',GR_SEM_OPC,grSemDe),'tiempo',f.tiempo&&f.tiempo!=='ALL');
+  H+=fila('Fecha de cierre','pipeline.f.cierre',opcs('fcie',GR_CIERRE_OPC,grCierreDe),'fcie',f.fcie&&f.fcie!=='ALL');
   // 16nov2026 (Mike): los 14 productos oficiales, aunque hoy esten en 0; lo que no es de la lista va en Otros.
   f.prod=prodFiltroValor(f.prod);
   var pr=chip('prod','ALL',prodChipTexto('ALL',cuenta('prod',function(){return true;})),null);
   prodOpciones().forEach(function(k){ var n=cuenta('prod',function(d){ return prodOficial(d.prod)===k; }); if(k!==PROD_OTROS||n||f.prod===k) pr+=chip('prod',k,prodChipTexto(k,n),null); });
-  H+=fila('Producto','comun.f.producto',pr);
+  H+=fila('Producto','comun.f.producto',pr,'prod',f.prod&&f.prod!=='ALL');
   // Fecha
   var fe=GR_FECHA_OPC.map(function(o){ return chip('fper',o[0],o[1],null); }).join('');
   if(f.fper==='rango'){ var rr=grFechaRango(f), est='background:#0d111a;border:1px solid #2A3142;color:#F3F4F6;padding:7px 10px;border-radius:8px;font:inherit;font-size:13px;color-scheme:dark;'; fe+='<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;"><span style="color:var(--text-dim);font-size:12px;">del</span><input type="date" id="pipe-desde" value="'+rr[0]+'" onchange="pipePeriodoFecha()" style="'+est+'"><span style="color:var(--text-dim);font-size:12px;">al</span><input type="date" id="pipe-hasta" value="'+rr[1]+'" onchange="pipePeriodoFecha()" style="'+est+'"></span>'; }
@@ -3063,11 +3092,13 @@ function grPipeFiltrosHTML(pool){
   var nC=function(e){ return baseC.reduce(function(s,d){ return s+grCitasEnRango(d,rgC,e).length; },0); };
   var nCita={agendada:nC('agendada'),realizada:nC('realizada'),no_realizada:nC('no_realizada')};
   nCita.sin=pool.filter(function(d){ if(!grPipePasa(d,['cita','fecha'])||grCitasDe(d).length) return false; if(!rgC) return true; var v=grDiaDe(d.createdate); return !!v&&v>=rgC[0]&&v<=rgC[1]; }).length;
-  nCita.ALL=rgC?(nCita.agendada+nCita.realizada+nCita.no_realizada):null;
-  var ci=GR_CITA_REG_OPC.map(function(o){ return chip('cita',o[0],o[1],nCita[o[0]]); }).join('');
+  var citasT=nCita.agendada+nCita.realizada+(rgC?nCita.no_realizada:0), chC=function(v){ var o=GR_CITA_REG_OPC.filter(function(x){ return x[0]===v; })[0]; return chip('cita',v,o[1],nCita[v]); };
+  var ci=chip('cita','ALL','Todas',baseC.length)+grGrupoChips(chip('cita','con','Con cita',baseC.filter(function(d){ return grCitasEnRango(d,rgC).length>0; }).length),['agendada','realizada','no_realizada'].map(chC).join('')+'<span class="fnota">'+(citasT===1?'1 cita':citasT+' citas')+' en el recuadro Citas</span>')
+    +(rgC?'<span class="fnota">Aparte, creadas en esas fechas:</span>':'')+chC('sin');
   H+=fila('Cita','pipeline.f.cita',ci);
+  if(!(rgC&&f.cita==='sin')) H=H.replace(/<\/div>$/, grSuma(f.cita&&f.cita!=='ALL',vis,baseC.length)+'</div>');
   // Faltan datos
-  H+=fila('Faltan datos','pipeline.f.faltan','<button class="chip '+(f.faltan?'active':'')+'" data-f="pipeline" data-k="faltan" data-v="toggle"'+grAyAttr(GR_AYUDA_FIJA.faltan.toggle)+'>Solo las que les faltan datos '+cuenta('faltan',function(d){ return camposFaltan(d).length>0; })+'</button>');
+  H+=fila('Faltan datos','pipeline.f.faltan','<button class="chip '+(f.faltan?'active':'')+'" data-f="pipeline" data-k="faltan" data-v="toggle"'+grAyAttr(GR_AYUDA_FIJA.faltan.toggle)+'>Solo las que les faltan datos '+cuenta('faltan',function(d){ return camposFaltan(d).length>0; })+'</button><span class="fsuma">de '+cuenta('faltan',si)+'</span>');
   // Acciones
   H+='<div class="filters" style="border-top:1px solid #2A3142;padding-top:8px;"><span class="filter-label">Acciones '+grI('pipeline.f.acciones')+'</span><button class="chip" onclick="pipeCompletarTodas(this)" style="border-color:#02ADBA80;color:#02ADBA;">Completar datos de todas</button>'+(hayFiltrosPipeline()?'<button class="chip" onclick="quitarFiltrosPipeline()" style="border-color:#DB054080;">Quitar filtros</button>':'')+'</div>';
   return H;
@@ -3214,7 +3245,7 @@ function renderPipeline() {
         <input id="pipe-q" type="search" placeholder="Buscar cliente, oportunidad o contacto" value="${grEsc(FILT.pipeline.q||'')}" oninput="pipeBuscar(this.value)" style="flex:1;min-width:0;max-width:420px;padding:8px 12px;border-radius:9px;background:#0d111a;border:1px solid #2A3142;color:#F3F4F6;font-size:13px;">
       </div>
       <div class="section-title">
-        <span class="section-count">${activos.length} oportunidades abiertas</span> ${grI('pipeline.abiertas')} <span style="font-size:11px;color:var(--text-dim);font-weight:400;text-transform:none;letter-spacing:0;">Cómo leer las tarjetas ${grI('pipeline.tarjeta')}</span>
+        <span class="section-count">${activos.length} oportunidades abiertas${filtered.length > activos.length ? ` · ${filtered.length - activos.length} perdidas` : ''}</span> ${grI('pipeline.abiertas')} <span style="font-size:11px;color:var(--text-dim);font-weight:400;text-transform:none;letter-spacing:0;">Cómo leer las tarjetas ${grI('pipeline.tarjeta')}</span>
         <span style="margin-left:auto;color:var(--text-dim);font-size:12px;">Total: <strong style="color:var(--text);">${fmtK(total)}</strong></span>
       </div>
       <div class="kanban">
@@ -8159,7 +8190,7 @@ if(!window.__MT_INIT__){
 /* =================== FIN PESTANA METRICAS =================== */
 
 </script>
-<script src="/midia.js?v=20261222a"></script>
+<script src="/midia.js?v=20261223a"></script>
 </body>
 </html>
 
