@@ -252,6 +252,7 @@
   .modal label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--tenue)}
   .modal input,.modal select{font:inherit;padding:8px 10px;border:1px solid var(--borde);border-radius:8px;color:var(--texto)}
   .vista{background:#f5f6f3;border-radius:8px;padding:10px;font-size:13.5px;white-space:pre-wrap}
+  .caja .sale{flex:1 1 260px} .caja .fallo{color:#a3261f;font-weight:600} .modal .op{display:flex;flex-direction:row;gap:6px;align-items:flex-start;font-size:13px}
   .pieModal{display:flex;justify-content:flex-end;gap:8px}
   .error{color:var(--mal);font-size:13px}
   .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:9}
@@ -645,9 +646,13 @@
     return conReintento(function(){ return fetch(BASE + 'gr-li-lista', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }); })
       .then(function(r){ return r.json(); });
   }
+  var perfiles = [];
+  // Escritos por el equipo desde Conversaciones (webhook gr-portal-responder): no son respuestas de la persona.
+  function esManual(f){ return /-manual[a-z0-9]+$/.test(f.evento_id || ''); }
+  function borradorDe(x){ return x.filas.filter(function(r){ return r.estado === 'pendiente' || r.estado === 'error'; }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); })[0] || null; }
   function cargarOtros(){
     return Promise.all(['linkedin', 'correo'].map(function(canal){
-      return postLi({ canal: canal }).then(function(j){ return (j.filas || []).map(function(f){ f.canal = canal; return f; }); }).catch(function(){ return []; });
+      return postLi({ canal: canal }).then(function(j){ perfiles = j.perfiles || perfiles; return (j.filas || []).map(function(f){ f.canal = canal; return f; }); }).catch(function(){ return []; });
     })).then(function(ls){
       var por = {};
       [].concat(ls[0], ls[1]).forEach(function(f){
@@ -655,16 +660,20 @@
         var ts = Math.floor((Date.parse(f.recibido_ts) || 0) / 1000);
         var x = por[id] || (por[id] = { id: id, canal: f.canal, filas: [], ts: 0 });
         x.filas.push(f);
-        if (ts >= x.ts) { x.ts = ts; x.ult = f; }
+        if (!x.ult || (esManual(x.ult) && !esManual(f)) || (ts >= x.ts && esManual(x.ult) === esManual(f))) { x.ts = ts; x.ult = f; }
       });
       otros = Object.keys(por).map(function(k){
         var x = por[k], f = x.ult;
-        x.pendiente = x.filas.some(function(r){ return r.estado === 'pendiente' || r.estado === 'error'; });
+        x.pendiente = !!borradorDe(x);
         x.nombre = f.prospecto || 'Sin nombre'; x.empresa = f.empresa || ''; x.puesto = f.puesto || ''; x.dueno = f.dueno || '';
         return x;
       });
+      var antes = sel && otro(sel);
       sumarRecientes(); pedirCitas();
       try { if (datos) pintarLista(); } catch (e) { console.warn('pintarLista', e); }
+      // Una conversación «de fuera» entra a la lista al contestarla y cambia de id: se sigue mostrando la misma.
+      if (antes && !personaDe(sel)) { var hs = idsHilo(antes), y = otros.filter(function(o){ return o.canal === antes.canal && idsHilo(o).some(function(t){ return hs.indexOf(t) >= 0; }); })[0]; if (y) { guardarBorrador(); if (borradores[sel]) borradores[y.id] = borradores[sel]; sel = y.id; chatDe = ''; pintarLista(); if ($('cajaOtro')) $('cajaOtro').setAttribute('data-clave', ''); } }
+      if (sel && otro(sel)) refrescarChat();
       return cargarRecientes();
     });
   }
@@ -801,7 +810,7 @@
   function ultimoContacto(q, p){
     if (q.c) return q.c.msgs.reduce(function(t, m){ return (m.dir === 'entrante' || m.dir === 'saliente') && (m.estado || '').indexOf('fallido') !== 0 ? Math.max(t, m.ts || 0) : t; }, 0);
     var red = p && p.h && p.h.red[q.canal], t = Math.max(q.x.ts || 0, q.x.act || 0);
-    q.x.filas.forEach(function(r){ if (/enviad/.test(r.estado) && r.entrega !== 'en_cola') t = Math.max(t, segs(r.enviado_ts)); });
+    q.x.filas.forEach(function(r){ if (/enviad/.test(r.estado) && r.entrega !== 'en_cola' && !esSugerida(r)) t = Math.max(t, segs(r.enviado_ts)); });
     if (red) red.ms.forEach(function(m){ t = Math.max(t, segs(m.fecha)); });
     return t;
   }
@@ -886,7 +895,7 @@
     pintarLista();
     var p = sel && personaDe(sel); if (!p || p.h !== h) return;
     var quieto = !h.buscando && !Object.keys(h.red).some(function(c){ return h.red[c].pend; }), m = principal(p);
-    if (quieto && !tocado && vista === 'red' && m.id !== sel && !otroIgual(m.id) && !($('texto') && $('texto').value)) return irA(m.id, 'red');
+    if (quieto && !tocado && vista === 'red' && m.id !== sel && !otroIgual(m.id) && !escrito()) return irA(m.id, 'red');
     refrescarChat();
   }
   function otroIgual(id){ return !!otro(sel) && otro(sel) === otro(id); }
@@ -901,7 +910,7 @@
     if (x.fuera || h.copia[x.canal] !== undefined) return; h.copia[x.canal] = '';
     var ordenadas = x.filas.filter(function(r){ return r.evento_id; }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); });
     // Los toques automáticos y los permisos de referidos se guardan sin historial: se toma la última respuesta que sí lo tiene.
-    var con = ordenadas.filter(function(r){ return !/-toque\d|permiso-referidos/.test(r.evento_id); })[0] || ordenadas[0]; if (!con) return;
+    var con = ordenadas.filter(function(r){ return !/-toque\d|permiso-referidos|-manual/.test(r.evento_id); })[0] || ordenadas[0]; if (!con) return;
     postLi({ canal: x.canal, id: con.evento_id }).then(function(j){
       var out = '', dia = '';
       burbujasHistorial((j.fila || {}).historial).forEach(function(b){
@@ -963,19 +972,19 @@
       if (q.c) { q.c.msgs.forEach(function(m){ todos.push({ ts: m.ts, html: burbujaWa(m, etqRed('whatsapp')) }); }); return; }
       var ms = (p.h && p.h.red[q.canal] || { ms: [] }).ms;
       ms.forEach(function(m){ todos.push({ ts: segs(m.fecha), html: burbujaHilo(m, m.cliente ? m.de : 'Equipo · ' + m.de, etqRed(q.canal)) }); });
-      cola += enColaDe(q.x, ms) + avisoBorrador(q.x);
+      cola += enColaDe(q.x, ms, p.h && p.h.red[q.canal]) + (q.x === otro(sel) ? '' : avisoBorrador(q.x));
     });
     todos.map(function(t, i){ t.i = i; return t; }).sort(function(a, b){ return a.ts - b.ts || a.i - b.i; }).forEach(function(t){ pon(t.ts, t.html); });
     return (out + cola) || '<div class="vacio">Cargando la conversación…</div>';
   }
   function avisoBorrador(x){
-    var f = x.filas.filter(function(r){ return r.estado === 'pendiente' || r.estado === 'error'; })[0]; if (!f) return '';
-    return '<div class="aviso" style="margin:8px 0">Hay un borrador de ' + NOMBRE_CANAL[x.canal] + ' esperando aprobación: «' + esc(String(f.borrador || '').slice(0, 220)) + (String(f.borrador || '').length > 220 ? '…' : '') + '»</div>';
+    var f = borradorDe(x), t = f && String(f.borrador || f.texto_final || ''); if (!t) return '';
+    return '<div class="aviso" style="margin:8px 0">Hay un borrador de ' + NOMBRE_CANAL[x.canal] + ' esperando aprobación: «' + esc(t.slice(0, 220)) + (t.length > 220 ? '…' : '') + '»</div>';
   }
   function cuerpoOtro(p, x){
     var h = p.h, red = h && h.red[x.canal];
     var out = red && red.ms.length ? burbujasHilo(x, red.ms) : (h && h.copia[x.canal]) || '';
-    return (out || '<div class="vacio">' + (!K ? 'Para traer el hilo falta la clave del portal.' : (red && red.pend ? 'Cargando la conversación…' : 'Sin historial guardado.')) + '</div>') + avisoBorrador(x);
+    return (out || '<div class="vacio">' + (!K ? 'Para traer el hilo falta la clave del portal.' : (red && red.pend ? 'Cargando la conversación…' : 'Sin historial guardado.')) + '</div>');
   }
   // Pone al día botones, estado y mensajes sin tocar la caja donde alguien puede estar escribiendo.
   function refrescarChat(){
@@ -984,7 +993,7 @@
     if ($('redes')) $('redes').innerHTML = barraRedes(p);
     if ($('hiloEstado')) $('hiloEstado').innerHTML = estadoHilos(p);
     if (vista === 'crono' || otro(sel)) { ms.innerHTML = cuerpoChat(); ms.scrollTop = fin ? ms.scrollHeight : ms.scrollHeight - desde; }
-    if (otro(sel)) ponerPorqueOtro(msPorque(p, otro(sel)));
+    if (otro(sel)) { ponerPorqueOtro(msPorque(p, otro(sel))); pintarCajaOtro(); }
   }
   function msPorque(p, x){ var red = p.h && p.h.red[x.canal]; return red && red.ms.length && !red.pend && !red.fallo ? red.ms.map(function(m){ return { ts: segs(m.fecha), cliente: m.cliente, texto: m.texto, estado: '' }; }) : null; }
   function leidasCrono(){ var p = personaDe(sel); if (p) p.partes.forEach(function(q){ if (q.c) marcarLeida(q.c); }); }
@@ -1079,11 +1088,9 @@
       '<span class="m">' + esc([x.puesto, x.empresa, f.pais].filter(Boolean).join(' · ')) + '</span>' +
       '<span class="m">Canal de origen: <b>' + (x.canal === 'correo' ? 'Correo (secuencia o señal de DUO)' : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +
       (origen ? '<span class="m">' + esc(origen) + '</span>' : '') + '</div><div class="acciones">' +
-      (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde se aprueba, edita o se marca No contestar">Ir a aprobar</button>' : '') + '</div></div>' + marcoRedes(sel);
-    html += '<div class="aviso hestado">' + (x.fuera ? 'Solo lectura. Esta conversación no entró a la pestaña ' + op + '; se contesta desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + esc(x.dueno) + ' o en Amplemarket.'
-      : 'Solo lectura. La respuesta se aprueba en la pestaña ' + op + ' y sale ' + (x.canal === 'correo' ? 'del correo' : 'del LinkedIn') + ' de ' + esc(x.dueno) + '.') + '</div>';
-    html += '<div id="porqueOtro" style="flex:0 0 auto"></div><div class="msgs" id="msgs">' + cuerpoChat() + '</div>';
-    guardarBorrador(); chatDe = ''; $('chat').innerHTML = html; ponerPorqueOtro(p ? msPorque(p, x) : null);
+      (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde también se cambia la categoría o se marca No contestar">Ver en su pestaña</button>' : '') + '</div></div>' + marcoRedes(sel);
+    html += '<div id="porqueOtro" style="flex:0 0 auto"></div><div class="msgs" id="msgs">' + cuerpoChat() + '</div><div class="caja" id="cajaOtro"></div>';
+    guardarBorrador(); chatDe = ''; $('chat').innerHTML = html; pintarCajaOtro(); ponerPorqueOtro(p ? msPorque(p, x) : null);
     $('msgs').scrollTop = $('msgs').scrollHeight;
     $('volver').onclick = function(){ sel = null; $('app').classList.remove('abierto'); pintarLista(); };
     if ($('irAprobar')) $('irAprobar').onclick = function(){ document.querySelector('#tabs [data-t="' + (x.canal === 'correo' ? 'rc' : 'li') + '"]').click(); };
@@ -1107,14 +1114,103 @@
     return out + enColaDe(x, ms);
   }
   // Aprobadas que LinkedIn todavía no confirma: aún no están en el hilo.
-  function enColaDe(x, ms){
+  function enColaDe(x, ms, red){
     var out = '', ya = ms.filter(function(m){ return !m.cliente; }).map(function(m){ return huellaMsj(m.texto); });
     x.filas.forEach(function(r){
       var t = r.texto_final || r.borrador, h = huellaMsj(t);
-      if (r.entrega !== 'en_cola' || !/enviad/.test(r.estado) || !h || ya.some(function(y){ return y && (y.indexOf(h) === 0 || h.indexOf(y) === 0); })) return;
-      out += '<div class="dia">En cola</div><div class="m persona" style="opacity:.75"><div class="autor">Equipo · ' + esc(r.dueno) + ' · aprobada; aún no aparece en el hilo de LinkedIn</div><div style="white-space:pre-wrap">' + enlazar(t) + '</div></div>';
+      var cola = r.entrega === 'en_cola', nuevo = x.canal === 'correo' && Date.now() - (Date.parse(r.enviado_ts) || 0) < 3 * 86400000 && !(red && red.pend);
+      if (!(cola || nuevo) || !/enviad/.test(r.estado) || !h || ya.some(function(y){ return y && (y.indexOf(h) === 0 || h.indexOf(y) === 0); })) return;
+      var que = esSugerida(r) ? 'Mandada a ' + r.dueno : cola ? 'En cola' : 'Enviado';
+      out += '<div class="dia">' + esc(que) + '</div><div class="m persona" style="opacity:.75"><div class="autor">' + (esSugerida(r) ? 'Sugerencia para ' + esc(r.dueno) + ' · le llegó por correo para que la envíe' : 'Equipo · ' + esc(r.dueno) + (cola ? ' · aprobada; aún no aparece en el hilo de LinkedIn' : ' · salió por correo; aún no aparece en el hilo')) + '</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">' + enlazar(t) + '</div></div>';
     });
     return out;
+  }
+  // ---- Contestar LinkedIn y correo desde aquí (22-dic-2026, Manuel). Sale por el mismo proceso que al aprobar en su pestaña
+  // (webhook gr-portal-responder): correo del Gmail de quien lleva la conversación; LinkedIn, en cola en el suyo. Si hay un borrador
+  // por aprobar aparece en la caja y enviarlo cuenta como su aprobación. Nada sale sin confirmar y nunca se reintenta solo.
+  var cajaBase = '';
+  function esSugerida(r){ return /"modo":"sugerencia"/.test(r.envio || ''); }
+  function escrito(){ var t = $('texto'); return !!(t && t.value.trim() && t.value !== cajaBase); }
+  function filaBase(x){
+    var ls = x.filas.filter(function(r){ return r.evento_id; }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); });
+    return ls.filter(function(r){ return !/-toque\d|permiso-referidos|-manual/.test(r.evento_id); })[0] || ls[0] || x.filas[0];
+  }
+  function vaASugerencia(canal, dueno){ var p = perfiles.filter(function(y){ return y.corto === dueno; })[0]; return !!p && (canal === 'correo' ? !!p.marca : !p.secuencia); }
+  function porDonde(x, f){
+    if (vaASugerencia(x.canal, f.dueno)) return 'El ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + f.dueno + ' no está conectado: tu texto le llega a ' + f.dueno + ' por correo, con copia a Mike, para que lo envíe.';
+    return x.canal === 'correo' ? 'Sale del correo de ' + f.dueno + ', en el mismo hilo.' : 'Sale del LinkedIn de ' + f.dueno + '. Queda en cola y suele salir en unos 15 minutos.';
+  }
+  function pintarCajaOtro(){
+    var x = otro(sel), c = $('cajaOtro'); if (!x || !c) return;
+    var b = borradorDe(x), f = b || filaBase(x), clave = [x.id, b ? b.evento_id + b.estado : '', f.dueno, perfiles.length, K ? 1 : 0].join('|');
+    if (c.getAttribute('data-clave') === clave) return;
+    if (chatDe === x.id) guardarBorrador();
+    c.setAttribute('data-clave', clave);
+    var falta = !K ? 'Para contestar falta la clave del portal: entra con la liga completa.' : !f.contacto_id ? 'No se puede contestar desde aquí: esta conversación no quedó ligada a una persona de Amplemarket. Contéstala desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + (f.dueno || 'quien la lleva') + '.' : '';
+    if (falta) { c.innerHTML = '<div class="opciones"><span class="sale">' + esc(falta) + '</span></div>'; chatDe = ''; return; }
+    var base = b ? String((b.estado === 'error' && b.texto_final) || b.borrador || b.texto_final || '') : '', g = borradores[x.id], mio = g && g.texto.trim() && g.texto !== g.base;
+    c.innerHTML = '<div class="opciones">' + (b ? '<span class="etq atender">' + (b.estado === 'error' ? 'No salió' : base ? 'Borrador por aprobar' : 'Por aprobar, sin borrador') + '</span>' : '') +
+      '<span class="sale">' + (b && b.estado === 'error' && b.error ? '<span class="fallo">' + esc(b.error) + '</span> ' : '') + esc(porDonde(x, f)) + '</span></div>' +
+      '<div class="fila"><textarea id="texto" rows="1" aria-label="Tu respuesta" placeholder="Escribe tu respuesta por ' + NOMBRE_CANAL[x.canal] + '"></textarea><button class="btn" id="enviar">Enviar</button></div>';
+    var t = $('texto'), alto = function(){ t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; };
+    cajaBase = base; t.value = mio ? g.texto : base; chatDe = x.id; alto();
+    t.oninput = alto; $('enviar').onclick = enviarOtro;
+    // Aquí Enter baja de renglón (los correos llevan párrafos); Ctrl o Cmd + Enter abre la confirmación.
+    t.onkeydown = function(e){ if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviarOtro(); } };
+  }
+  function enviarOtro(){
+    var x = otro(sel), txt = $('texto').value.trim(); if (!x) return;
+    if (!txt) { toast('Escribe un mensaje'); $('texto').focus(); return; }
+    if (/\[Completar/i.test(txt)) { toast('Falta escribir la parte marcada con [Completar: …]'); $('texto').focus(); return; }
+    var b = borradorDe(x), f = b || filaBase(x), co = x.canal === 'correo', sug = vaASugerencia(x.canal, f.dueno), uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var leer = function(t){ try { return JSON.parse(t || 'null'); } catch (e) { return null; } }, reu = b && leer(b.reunion), wa = b && leer(b.whatsapp), ops = '';
+    // Las mismas casillas que trae el borrador en su pestaña, marcadas igual.
+    if (b && co) ops += '<label class="op"><input type="checkbox" id="oAdj"' + (b.categoria === 'pide_info' || /one ?page/i.test(b.borrador || '') ? ' checked' : '') + '> Adjuntar el One Page</label>';
+    if (reu && reu.inicio_cliente) ops += '<label class="op"><input type="checkbox" id="oInv" checked> <span>Crear la invitación después de enviar (' + esc(reu.inicio_cliente.replace('T', ', ')) + ' h, hora de ' + esc(reu.zona_nombre || '') + ' · ' + esc(reu.correo || '') + ')</span></label>';
+    if (wa && wa.numero) ops += '<label class="op"><input type="checkbox" id="oWa" checked> <span>Enviar también el WhatsApp al +' + esc(wa.numero) + (wa.vista ? ': «' + esc(wa.vista) + '»' : '') + '</span></label>';
+    var baja = x.filas.some(function(r){ return r.categoria === 'no_contestar' && !/sistema/.test(r.revisado_por || '') || /\[Excluir de la lista/.test(r.motivo || ''); });
+    var para = co ? (b && b.para) || f.correo_prospecto || '' : '';
+    modal('<h2>' + (sug ? 'Mandar a ' + esc(f.dueno) + ' como sugerencia' : 'Enviar por ' + NOMBRE_CANAL[x.canal]) + '</h2>' +
+      '<div>Para: <b>' + esc(x.nombre) + '</b>' + (x.empresa ? ' · ' + esc(x.empresa) : '') + (para ? ' · ' + esc(para) : '') + '</div><div class="tenue">' + esc(porDonde(x, f)) + '</div>' +
+      (baja ? '<div class="aviso cerrada">Esta persona quedó marcada como «No contestar» o pidió que no le escribamos. Revisa antes de enviar.</div>' : '') +
+      '<div class="vista" style="max-height:40vh;overflow:auto;overflow-wrap:anywhere">' + esc(txt) + '</div>' + ops + (quienSoy() ? '' : '<label>Tu nombre<input id="oQuien" maxlength="80" placeholder="Para saber quién lo envió"></label>') +
+      '<div class="error" id="oErr" role="alert"></div><div class="pieModal"><button class="btn sec" id="oNo">Cancelar</button><button class="btn" id="oSi">' + (sug ? 'Sí, mandar' : 'Sí, enviar') + '</button></div>');
+    $('oNo').onclick = cerrar; $('oSi').focus();
+    $('oSi').onclick = function(){
+      var si = this, no = $('oNo'), capa = $('modal'), marcada = function(id){ return !!($(id) && $(id).checked); };
+      if ($('oQuien') && $('oQuien').value.trim()) try { localStorage.setItem('gr_wa_quien', $('oQuien').value.trim()); } catch (e) {}
+      si.disabled = no.disabled = true; si.textContent = 'Enviando…'; $('oErr').textContent = ''; capa.onclick = null;
+      var ctl = new AbortController(), reloj = setTimeout(function(){ ctl.abort(); }, 120000), resp = null;
+      var decir = function(t){ if ($('oErr')) { $('oErr').textContent = t; no.disabled = false; no.textContent = 'Volver al mensaje'; si.hidden = true; } else toast(t); };
+      fetch(BASE + 'gr-portal-responder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ k: K, canal: x.canal, contacto_id: f.contacto_id, thread_id: f.thread_id || '', id: f.evento_id || '', borrador: !!b, texto: txt, uid: uid, por: quienSoy(),
+        adjuntar: marcada('oAdj'), crear_invitacion: marcada('oInv'), whatsapp: marcada('oWa') }) })
+        .then(function(r){ return r.json(); }).then(function(j){ if (!j || typeof j.ok !== 'boolean') throw new Error('sin respuesta'); resp = j; anotarEnvio(x, b, f, j, txt); return j; })
+        .then(function(j){
+          if (j.ok) { cerrar(); toast(j.sugerencia ? 'Se le mandó a ' + f.dueno + ' para que lo envíe' : co ? 'Correo enviado desde el buzón de ' + f.dueno : 'Quedó en cola en el LinkedIn de ' + f.dueno); return; }
+          decir((j.repetido || /ya no está por aprobar/.test(j.error || '') ? '' : 'No se envió: ') + (j.error || 'error desconocido'));
+        }).catch(function(e){
+          if (resp) { console.warn('anotarEnvio', e); if (resp.ok) { cerrar(); toast('Se envió, pero la pantalla no se puso al día. Usa ↻ Actualizar'); } else decir('No se envió: ' + (resp.error || 'error desconocido')); return; }
+          // No se sabe si salió: no se ofrece reintentar, para no mandarlo dos veces. El texto sigue en la caja.
+          decir('Se perdió la conexión y no sabemos si salió. Espera un minuto y usa ↻ Actualizar antes de volver a enviarlo. Tu texto sigue en la caja.');
+        }).finally(function(){ clearTimeout(reloj); });
+    };
+  }
+  // Pone al día la conversación con lo que contestó el servidor, sin volver a leer todo el portal.
+  function anotarEnvio(x, b, f, j, txt){
+    var n = j.fila;
+    if (!n || j.borrar) return;
+    if (b) ['estado', 'texto_final', 'entrega', 'enviado_ts', 'envio', 'revisado_por'].forEach(function(k){ b[k] = n[k]; }), b.error = j.error || '';
+    else {
+      var nueva = Object.assign({}, f, n, { borrador: '', error: j.error || '', reunion: '', whatsapp: '', cita: '', motivo: '', thread_id: f.thread_id, contacto_id: f.contacto_id, dueno: f.dueno });
+      var p = personaDe(x.id), y = otros.concat((p && p.h && p.h.extras) || []).filter(function(o){ return o.filas.indexOf(f) >= 0; })[0] || x; y.filas.push(nueva); if (x !== y && x.filas !== y.filas) x.filas.push(nueva);
+    }
+    otros.concat(x).forEach(function(o){ if (o === x || o.canal === x.canal) o.pendiente = !!borradorDe(o); });
+    // Si su pestaña ya estaba abierta, se quita de ahí la tarjeta sin recargarla (puede haber otra respuesta a medio editar).
+    if (j.ok && b) try { [].forEach.call($(x.canal === 'correo' ? 'rc' : 'li').querySelector('iframe').contentDocument.querySelectorAll('.card'), function(t){ if (t.getAttribute('data-id') === b.evento_id) t.remove(); }); } catch (e) {}
+    if (j.ok) { delete borradores[x.id]; if (chatDe === x.id && $('texto')) { $('texto').value = ''; cajaBase = ''; } }
+    pintarLista(); if (otro(sel) !== otro(x.id)) return;
+    if (j.ok && $('irAprobar') && !borradorDe(otro(sel))) $('irAprobar').remove();
+    refrescarChat(); if (j.ok && $('msgs')) $('msgs').scrollTop = $('msgs').scrollHeight;
   }
   var FALLO_TOQUE = [];
   // Etiquetas de las listas (catalogo unico; se llenan en armarListas).
@@ -1501,7 +1597,7 @@
   }
   // Lo que se está escribiendo se guarda por conversación: no se pierde al cambiar de red ni se pasa a otra persona.
   var borradores = {}, chatDe = '';
-  function guardarBorrador(){ if (chatDe && $('texto')) borradores[chatDe] = { texto: $('texto').value, nota: $('comoNota').checked }; }
+  function guardarBorrador(){ if (chatDe && $('texto')) borradores[chatDe] = { texto: $('texto').value, base: cajaBase, nota: !!($('comoNota') && $('comoNota').checked) }; }
   function pintarChat(bajar){
     if (otro(sel)) return;
     var c = conv(sel); if (!c) return;
@@ -1527,7 +1623,7 @@
       '<div class="adjunto" id="adjunto" hidden><span id="adjNombre"></span><button id="quitarAdj" type="button">Quitar</button></div>' +
       '<div class="emojis" id="emojis" hidden>' + EMOJIS.map(function(x){ return '<button type="button" data-e="' + x + '">' + x + '</button>'; }).join('') + '</div>' +
       '<div class="fila"><button class="clip" id="clip" type="button" title="Adjuntar archivo" aria-label="Adjuntar archivo">📎</button><button class="clip" id="abrirEmojis" type="button" title="Emojis" aria-label="Emojis">😊</button><input type="file" id="archivo" hidden accept="image/jpeg,image/png,application/pdf,video/mp4,audio/*,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"><textarea id="texto" rows="1" placeholder="Escribe un mensaje"></textarea><button class="btn" id="enviar">Enviar</button></div></div>';
-    $('chat').innerHTML = html; chatDe = c.wa_id;
+    $('chat').innerHTML = html; chatDe = c.wa_id; cajaBase = '';
     $('texto').value = borrador; $('comoNota').checked = esNota; ajustarCaja();
     ms = $('msgs'); if (bajar || alFinal) ms.scrollTop = ms.scrollHeight;
     $('volver').onclick = function(){ sel = null; $('app').classList.remove('abierto'); pintarLista(); };
