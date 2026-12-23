@@ -259,6 +259,7 @@
   .volver{display:none}
   .redes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--borde);background:#fff;flex:0 0 auto} .redes:empty{display:none}
   .redes button{border:1px solid var(--borde);background:#fff;color:var(--texto);border-radius:18px;min-height:36px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+  .item:focus-visible,.btn:focus-visible,.tabs button:focus-visible{outline:2px solid var(--azul);outline-offset:-2px} .caja-m:focus{outline:none}
   .redes button.on{background:var(--marca);border-color:var(--marca);color:#fff;font-weight:650} .redes button:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
   .redes small{font-size:11px;font-weight:400} .redes label{font-size:12.5px;color:var(--tenue);margin-left:auto} .redes select{font:inherit;color:var(--texto);min-height:32px;border:1px solid var(--borde);border-radius:8px;padding:3px 6px}
   .etq.canal-whatsapp{background:#dff3e6;color:#14532d} .m .autor .etq{font-weight:600;margin-right:4px} .hestado{font-size:12px;color:var(--tenue)} .hestado:empty{display:none}
@@ -295,9 +296,9 @@
     <div class="cab">
       <div class="fila"><h1>Conversaciones</h1><span class="estado" id="estado">Cargando…</span></div>
       <div class="botones"><button class="b-act" id="actualizar" data-tip="Trae los mensajes nuevos, lo último de HubSpot y las citas. El portal no se actualiza solo: usa este botón">↻ Actualizar</button><button class="b-nuevo" id="nuevo" data-tip="Escribirle a alguien que no está en la lista. Se manda con una plantilla aprobada">+ Nuevo contacto</button></div>
-      <input class="buscar" id="buscar" placeholder="Buscar nombre, número o texto" autocomplete="off">
+      <input class="buscar" id="buscar" aria-label="Buscar nombre, número o texto" placeholder="Buscar nombre, número o texto" autocomplete="off">
       <div class="fpanel cerrado" id="fpanel">
-        <div class="fcab"><button class="ftog" id="ftog" data-tip="Muestra u oculta los filtros">Filtros ▸</button><span class="fres" id="fres"></span><button class="flimpiar" id="flimpiar" data-tip="Quita todos los filtros y vuelve a Todas">Limpiar</button></div>
+        <div class="fcab"><button class="ftog" id="ftog" aria-expanded="false" aria-controls="fpanel" data-tip="Muestra u oculta los filtros">Filtros ▸</button><span class="fres" id="fres"></span><button class="flimpiar" id="flimpiar" data-tip="Quita todos los filtros y vuelve a Todas">Limpiar</button></div>
         <div id="filtros"></div>
       </div>
     </div>
@@ -349,7 +350,7 @@
     return fmt(ts, { weekday:'long', day:'numeric', month:'long' });
   }
   function ventana(c){ var fin = (c.ultimo_entrante_ts||0) + 86400; return { abierta: fin > Date.now()/1000, fin: fin }; }
-  function toast(t){ var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 3200); }
+  function toast(t){ var d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); document.body.appendChild(d); d.textContent = t; setTimeout(function(){ d.remove(); }, Math.max(3200, String(t).length * 80)); }
 
   // Conexion (5 nov 2026): si el navegador no logra conectar con n8n («Failed to fetch»: se cayo la red o el servidor no
   // contesto), se reintenta sola hasta 2 veces (a los 3 y 8 s) y, si sigue sin conexion, se explica en español. Solo para
@@ -400,7 +401,7 @@
     if (ocupado) return Promise.resolve(); ocupado = true;
     $('estado').textContent = 'Actualizando…'; $('actualizar').disabled = true;
     return api('cargar').then(function(j){
-      errorWa = ''; datos = j; $('estado').textContent = 'Actualizado ' + hora(Math.floor(Date.now()/1000));
+      errorWa = ''; cargado = true; datos = j; $('estado').textContent = 'Actualizado ' + hora(Math.floor(Date.now()/1000));
       pintarLista(); if (sel) pintarChat(false);
       if (!alAbrir) cargarOtros().catch(function(){});
     }).catch(function(e){ $('estado').textContent = e.message; errorWa = e.message; try { pintarLista(); } catch (x) {} })
@@ -627,7 +628,7 @@
   // gr-li-lista (una por persona y canal, la mas reciente); el historial se pide al abrir el chat. Para aprobar, «Ir a aprobar».
   var otros = [];
   // Si WhatsApp no cargo (sin clave en la liga o error del servidor), se dice arriba de la lista: LinkedIn y correo si salen.
-  var errorWa = '';
+  var errorWa = '', cargado = false;
   function avisoWa(){
     var claveMala = /clave/i.test(errorWa) && /inv[aá]lida/i.test(errorWa);
     if (claveMala) { try { localStorage.removeItem('gr_wa_k'); } catch (e) {} }
@@ -1061,7 +1062,7 @@
   function soloCanal(){ return Object.keys(F).every(function(k){ return k === 'canal' || !F[k] || (k === 'atiende' && F[k] === 'todas'); }); }
   function itemOtro(x, p){
     var f = x.ult, op = oporOtro(x), ini = x.canal === 'linkedin' ? 'in' : '✉';
-    return '<div class="item item-otro' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" data-p="' + esc(p.id) + '">' +
+    return '<div class="item item-otro' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" role="button" tabindex="0" data-p="' + esc(p.id) + '">' +
       '<div class="ava">' + ini + '</div><div class="cuerpo">' +
       '<div class="arriba"><span class="nom">' + esc(x.nombre) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
       (x.empresa ? '<span class="tel">' + esc(x.empresa) + '</span>' : '') +
@@ -1355,14 +1356,16 @@
 
   function pintarLista(){
     agrupar(); pintarFiltros();
+    var foco = document.activeElement, enfocada = foco && foco.classList.contains('item') ? foco.getAttribute('data-p') : ''; // al repintar no se pierde el lugar del teclado
     var q = $('buscar').value.trim().toLowerCase();
     var ps = personas.filter(function(p){ return pasaP(p) && (!q || textoP(p).indexOf(q) >= 0); });
-    if (!ps.length) $('items').innerHTML = avisoWa() + '<div class="vacio">' + (personas.length ? 'Nada coincide con el filtro.' : 'Todavía no hay conversaciones. Cuando alguien escriba al número aparecerá aquí.') + '</div>';
+    if (!ps.length) $('items').innerHTML = avisoWa() + '<div class="vacio">' + (personas.length ? 'Nada coincide con el filtro.' : !cargado ? (errorWa ? 'No se pudieron cargar las conversaciones. Usa ↻ Actualizar.' : 'Cargando las conversaciones…') : 'Todavía no hay conversaciones. Cuando alguien escriba al número aparecerá aquí.') + '</div>';
     else {
       var finP = function(p){ return Math.min.apply(null, p.partes.filter(function(x){ return x.c && ventana(x.c).abierta; }).map(function(x){ return ventana(x.c).fin; })); };
       ps.sort(F.ventana === 'libre' ? function(a, b){ return finP(a) - finP(b); } : function(a, b){ return b.ts - a.ts; });
       $('items').innerHTML = avisoWa() + ps.map(function(p){ var m = principal(p); return m.x ? itemOtro(m.x, p) : itemWa(m.c, p); }).join('');
     }
+    if (enfocada) [].some.call($('items').querySelectorAll('.item'), function(i){ if (i.getAttribute('data-p') === enfocada) { i.focus({ preventScroll: true }); return true; } });
     // Si la persona abierta cambió (llegó HubSpot u otra red), se ponen al día sus botones y se buscan sus hilos.
     var ab = sel && personaDe(sel); if (ab && $('redes')) { $('redes').innerHTML = barraRedes(ab); traerHilos(ab); }
   }
@@ -1370,7 +1373,7 @@
       var ult = c.msgs.filter(function(m){ return m.dir !== 'nota'; }).slice(-1)[0];
       var v = ventana(c), pi = plantillaInfo(c), lin = lineaDe(c), op = oporDe(c);
       var ini = (c.nombre || '#').trim().charAt(0).toUpperCase();
-      return '<div class="item' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" data-p="' + esc(p.id) + '">' +
+      return '<div class="item' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" role="button" tabindex="0" data-p="' + esc(p.id) + '">' +
         '<div class="ava">' + esc(ini) + '</div><div class="cuerpo">' +
         '<div class="arriba"><span class="nom">' + esc(c.nombre || tel(c.wa_id)) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
         (c.nombre ? '<span class="tel">' + esc(tel(c.wa_id)) + '</span>' : '') +
@@ -1730,8 +1733,11 @@
     }).catch(function(e){ toast(e.message); });
   }
 
-  function modal(html){ $('capa').innerHTML = '<div class="modal" id="modal"><div class="caja-m">' + html + '</div></div>'; $('modal').onclick = function(e){ if (e.target.id === 'modal') cerrar(); }; }
-  function cerrar(){ $('capa').innerHTML = ''; }
+  // El foco entra a la ventana, no se sale con Tab y al cerrar vuelve a donde estaba.
+  var focoAntes = null;
+  function modal(html){ if (!$('modal')) focoAntes = document.activeElement; $('capa').innerHTML = '<div class="modal" id="modal"><div class="caja-m" role="dialog" aria-modal="true" tabindex="-1">' + html + '</div></div>'; $('modal').onclick = function(e){ if (e.target.id === 'modal') cerrar(); };
+    var v = $('modal').firstChild, h = v.querySelector('h2'); if (h) v.setAttribute('aria-label', h.textContent); v.focus({ preventScroll: true }); }
+  function cerrar(){ var habia = !!$('modal'); $('capa').innerHTML = ''; if (habia && focoAntes && document.contains(focoAntes)) focoAntes.focus({ preventScroll: true }); focoAntes = null; }
 
   function renombrar(){
     var c = conv(sel);
@@ -2258,7 +2264,7 @@
     F[k] = k === 'atiende' ? v : (F[k] === v ? '' : v);   // en las demas filas, volver a tocar el mismo boton lo quita
     pintarLista();
   };
-  $('ftog').onclick = function(){ var p = $('fpanel'); p.classList.toggle('cerrado'); this.textContent = p.classList.contains('cerrado') ? 'Filtros ▸' : 'Filtros ▾'; };
+  $('ftog').onclick = function(){ var p = $('fpanel'); p.classList.toggle('cerrado'); this.textContent = p.classList.contains('cerrado') ? 'Filtros ▸' : 'Filtros ▾'; this.setAttribute('aria-expanded', String(!p.classList.contains('cerrado'))); };
   $('flimpiar').onclick = function(){ Object.keys(F).forEach(function(k){ F[k] = ''; }); F.atiende = 'todas'; pintarLista(); };
   // Detalle de la oportunidad arriba del chat (en lugar de llevar a HubSpot).
   document.addEventListener('click', function(e){ if (e.target.closest('#verOp')) { var op = oporDe(conv(sel)); if (op) abrirFicha(op.o, op.c); } });
@@ -2276,7 +2282,18 @@
     });
   })();
   $('items').onclick = function(e){ var it = e.target.closest('.item'), p = it && personaDe(it.getAttribute('data-p')); if (!p) return; tocado = false; irA(principal(p).id, 'red'); };
-  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') cerrar(); });
+  $('items').addEventListener('keydown', function(e){
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.classList.contains('item')) return;
+    e.preventDefault(); e.target.click();
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape') cerrar();
+    if (e.key !== 'Tab' || !$('modal')) return;
+    var v = $('modal').firstChild, fs = [].filter.call(v.querySelectorAll('a[href],button,input,select,textarea,summary'), function(x){ return !x.disabled && x.offsetParent; }); if (!fs.length) return;
+    var a = document.activeElement, fin = fs[fs.length - 1];
+    if (!v.contains(a) || (e.shiftKey && (a === fs[0] || a === v))) { e.preventDefault(); (e.shiftKey ? fin : fs[0]).focus(); }
+    else if (!e.shiftKey && a === fin) { e.preventDefault(); fs[0].focus(); }
+  });
 
   if (enN8n && K) {
     var aviso = document.createElement('div'); aviso.className = 'mudanza';
