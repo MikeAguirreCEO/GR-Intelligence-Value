@@ -118,7 +118,9 @@
   function toast(t){ var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 3800); }
   function fecha(iso){ return iso ? new Date(iso).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }
   // Quien aprueba: la persona elegida en el filtro; con "Todos", Mike.
-  function actor(){ return fPer !== 'Todos' ? fPer : 'Mike'; }
+  // La contestaron desde Conversaciones: se anota para que no reaparezca como pendiente al tocar un filtro.
+  window.grDecidida = function(n){ var f = n && fila(n.evento_id); if (f) ['estado', 'texto_final', 'entrega', 'enviado_ts', 'envio', 'revisado_por'].forEach(function(k){ f[k] = n[k]; }); };
+  function actor(){ return fPer && fPer !== 'Todos' ? fPer : 'Mike'; }
   function post(ruta, cuerpo){
     return fetch(BASE + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(K ? { k: K } : {}, { canal: CANAL }, cuerpo || {})) })
       .then(function(r){ return r.text().then(function(t){
@@ -164,7 +166,7 @@
   function citaDe(f){ try { var c = JSON.parse(f.cita || 'null'); return c && c.estado ? c : null; } catch (e) { return null; } }
   var CITA = { agendada: ['ok', '📅 Cita agendada'], ya_existia: ['pend', '⚠️ Revisar: ya existía'], por_agendar: ['mal', '⏳ Por agendar'], a_mano: ['', '✋ Agendada a mano'] };
   // Todos los filtros cuadran (23-dic-2026, Manuel): cada respuesta cae en una sola opción por fila y cada fila cuenta con los demás filtros puestos.
-  function pasa(f, salvo){ return (salvo === 'per' || fPer === 'Todos' || f.dueno === fPer) && (salvo === 'est' || fEst === 'todas' || GRUPO(f) === fEst) && (salvo === 'cat' || fCat === 'todas' || f.categoria === fCat) && (salvo === 'cita' || !fCita || (fCita === 'con') === !!citaDe(f)); }
+  function pasa(f, salvo){ return (salvo === 'per' || fPer === 'Todos' || (f.dueno || '') === fPer) && (salvo === 'est' || fEst === 'todas' || GRUPO(f) === fEst) && (salvo === 'cat' || fCat === 'todas' || (f.categoria || '') === fCat) && (salvo === 'cita' || !fCita || (fCita === 'con') === !!citaDe(f)); }
   function ordenCitas(a, b){ var x = citaDe(a), y = citaDe(b), P = { por_agendar: 0, ya_existia: 1 }, px = P[x.estado] != null ? P[x.estado] : 2, py = P[y.estado] != null ? P[y.estado] : 2;
     if (px !== py) return px - py; var hoy = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 16), fx = x.inicio_cdmx || '9999', fy = y.inicio_cdmx || '9999', vx = fx < hoy, vy = fy < hoy;
     if (vx !== vy) return vx ? 1 : -1; return vx ? fy.localeCompare(fx) : fx.localeCompare(fy); }
@@ -185,7 +187,7 @@
       ops = ops.slice(); resto.forEach(function(f){ var v = clase(f); if (!ops.some(function(o){ return o[0] === v; })) ops.push([v, v === 'otro' ? 'Otro' : v || 'Sin dato', '']); });
       return '<div class="fila-f"><span class="lbl">' + titulo + ' ' + ay(ayuda) + '</span>' + ops.map(function(o){ var total = o[0] === 'Todos' || o[0] === 'todas', n = total ? resto.length : cuenta(o[0]);
         return '<button class="op' + (total ? ' tot' : '') + (act === o[0] ? ' on' : '') + '" aria-pressed="' + (act === o[0]) + '" data-' + dato + '="' + esc(o[0]) + '" title="' + esc(o[2] || '') + '">' + esc(o[1]) + '<span class="n">' + n + '</span></button>'; }).join('') + '</div>'; };
-    var h = fila('Persona', 'Muestra las respuestas de los prospectos de esa persona, con los demás filtros puestos. Quien elijas aquí es quien aprueba (con Todos, Mike).', 'per', personas().map(function(p){ return [p, etiqueta(p), p === 'Todos' ? 'Total de las personas de esta fila' : '']; }), function(f){ return f.dueno; }, fPer, 'per');
+    var h = fila('Persona', 'Muestra las respuestas de los prospectos de esa persona, con los demás filtros puestos. Quien elijas aquí es quien aprueba (con Todos, Mike).', 'per', personas().map(function(p){ return [p, etiqueta(p), p === 'Todos' ? 'Total de las personas de esta fila' : '']; }), function(f){ return f.dueno || ''; }, fPer, 'per');
     h += fila('Estado', 'En qué va cada respuesta. «Todos» es la suma de los demás.', 'est', [['todas', 'Todos', 'Total de los estados de esta fila']].concat(ESTADOS), GRUPO, fEst, 'est');
     if (todas.some(citaDe)) {
       h += fila('Cita', 'Si la respuesta confirmó una reunión. Vuelve a tocar la opción para quitarla.', 'cita', CITAS, function(f){ return citaDe(f) ? 'con' : 'sin'; }, fCita, 'cita');
@@ -193,9 +195,9 @@
       if (mias > aqui) h = h.replace(/<\/div>$/, '<button class="liga" data-vercitas="1">' + (mias === 1 ? 'Ver la única cita' : 'Ver las ' + mias + ' citas') + ', en cualquier estado</button></div>');
     }
     var deCat = todas.filter(function(f){ return pasa(f, 'cat'); }), cats = (datos.categorias || []).slice();
-    deCat.forEach(function(f){ if (!cats.some(function(c){ return c.clave === f.categoria; })) cats.push({ clave: f.categoria, nombre: f.categoria || 'Sin categoría' }); });
+    deCat.forEach(function(f){ if (!cats.some(function(c){ return c.clave === (f.categoria || ''); })) cats.push({ clave: f.categoria || '', nombre: f.categoria || 'Sin categoría' }); });
     h += '<div class="fila-f"><span class="lbl">Categoría ' + ay('Cómo clasificó el bot lo que contestó la persona. Las de oportunidad (pide información, interesado, intercambio, referido) salen arriba y avisan por correo.') + '</span><select class="cat" id="fCat" aria-label="Categoría"><option value="todas">Todas (' + deCat.length + ')</option>';
-    cats.forEach(function(c){ h += '<option value="' + esc(c.clave) + '"' + (fCat === c.clave ? ' selected' : '') + '>' + esc(c.nombre) + ' (' + deCat.filter(function(f){ return f.categoria === c.clave; }).length + ')</option>'; });
+    cats.forEach(function(c){ h += '<option value="' + esc(c.clave) + '"' + (fCat === c.clave ? ' selected' : '') + '>' + esc(c.nombre) + ' (' + deCat.filter(function(f){ return (f.categoria || '') === c.clave; }).length + ')</option>'; });
     h += '</select><span class="sub">Aprueba: <b>' + esc(actor()) + '</b></span></div>';
     $('filtros').innerHTML = h;
   }
@@ -319,7 +321,7 @@
   document.addEventListener('click', function(e){
     var b = e.target.closest('button'); if (!b) return;
     if (b.id === 'act') return revisar();
-    if (b.dataset.per) { fPer = b.dataset.per; leer('gr_' + (CO ? 'co' : 'li') + '_per', fPer); return pintar(); }
+    if (b.dataset.per !== undefined) { fPer = b.dataset.per; leer('gr_' + (CO ? 'co' : 'li') + '_per', fPer); return pintar(); }
     if (b.dataset.est) { fEst = b.dataset.est; return pintar(); }
     if (b.dataset.cita) { fCita = fCita === b.dataset.cita ? '' : b.dataset.cita; return pintar(); }
     if (b.dataset.vercitas) { fEst = 'todas'; fCat = 'todas'; fCita = 'con'; return pintar(); }

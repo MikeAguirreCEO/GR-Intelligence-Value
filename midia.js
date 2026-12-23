@@ -44,7 +44,7 @@ var GR_LLEGO_AYUDA = {
 };
 function grLlegoDe(d) {
   var c = (d && d.campos) || {}, ts = String(c.gr_tipo_senal || ''), cl = String(c.gr_como_llego || ''), og = String(c.gr_origen || '');
-  if (ts === 'open3') return 'open3:' + (c.gr_tipo_interes || 'sin');
+  if (ts === 'open3') return 'open3:' + (['interes_maduro', 'reapertura', 'interes_en_curso'].indexOf(c.gr_tipo_interes) >= 0 ? c.gr_tipo_interes : 'sin'); // candado-menus: regla
   var m = { interested: 'interested', meeting_booked: 'meeting_booked', forwarded_to_the_right_person: 'forwarded', introduction: 'introduction', asked_to_circle_back_later: 'circle_back' }; // candado-menus: regla
   if (cl) return m[cl] || 'otra';
   if (ts === 'reply') return 'reply_sin';   // 23-dic: quien contestó cuenta en ReplyAM, aunque la campaña fuera de DUO

@@ -437,12 +437,14 @@
   }
   function productoDe(c){ return conf && conf.conv_producto ? (conf.conv_producto[c.wa_id] || '') : ''; }
   // ===== HubSpot (20 oct): cada conversacion se liga a su oportunidad por los ultimos 10 digitos del telefono. =====
-  var idxTel = {};
+  var idxTel = {}, telVarios = {}; // telVarios: el mismo número en contactos de nombre distinto (un conmutador) no dice quién es
   function diez(t){ return String(t || '').replace(/\D/g, '').slice(-10); }
+  // «Ana Ruiz» y «Ana Ruiz Soto» son la misma; si no comparten nombre y apellido, son personas distintas.
+  function otroNombre(a, b){ a = normNombre(a).split(' '); b = normNombre(b).split(' '); var n = a.filter(function(x){ return x && b.indexOf(x) >= 0; }).length; return !!a[0] && !!b[0] && n < Math.min(2, a.length, b.length); }
   function indexarTel(){
-    idxTel = {};
+    idxTel = {}; telVarios = {};
     conPerdidas().forEach(function(o){ o.contactos.forEach(function(ct){
-      [ct.c10 || ct.cel10, ct.tel10].forEach(function(t){ if (t && !idxTel[t]) idxTel[t] = { o: o, c: ct }; });
+      [ct.c10 || ct.cel10, ct.tel10].forEach(function(t){ if (!t) return; if (!idxTel[t]) idxTel[t] = { o: o, c: ct }; else if (otroNombre(idxTel[t].c.nombre, ct.nombre)) telVarios[t] = 1; });
     }); });
   }
   // Perdidas (22-dic-2026, Manuel): antes el portal solo conocía las abiertas y una perdida se veía «Sin oportunidad». Si la
@@ -622,7 +624,8 @@
   var otros = [];
   // Si WhatsApp no cargo (sin clave en la liga o error del servidor), se dice arriba de la lista: LinkedIn y correo si salen.
   var errorWa = '', cargado = false;
-  function avisoWa(){
+  function avisoWa(){ return (otrosFalla.length ? '<div class="aviso cerrada" role="alert">No se pudieron leer las respuestas de ' + lista(otrosFalla) + '. Puede faltar gente en la lista: usa ↻ Actualizar.</div>' : '') + avisoClave(); }
+  function avisoClave(){
     var claveMala = /clave/i.test(errorWa) && /inv[aá]lida/i.test(errorWa);
     if (claveMala) { try { localStorage.removeItem('gr_wa_k'); } catch (e) {} }
     if (!K) return '<div class="vacio" style="text-align:left"><b>Para ver WhatsApp falta la clave del portal.</b> Abajo sí se ven LinkedIn y correo.' +
@@ -644,10 +647,14 @@
   // Escritos por el equipo desde Conversaciones (webhook gr-portal-responder): no son respuestas de la persona.
   function esManual(f){ return /-manual[a-z0-9]+$/.test(f.evento_id || ''); }
   function borradorDe(x){ return x.filas.filter(function(r){ return r.estado === 'pendiente' || r.estado === 'error'; }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); })[0] || null; }
+  var filasDe = {}, otrosFalla = [];
   function cargarOtros(){
+    var falla = [];
     return Promise.all(['linkedin', 'correo'].map(function(canal){
-      return postLi({ canal: canal }).then(function(j){ perfiles = j.perfiles || perfiles; return (j.filas || []).map(function(f){ f.canal = canal; return f; }); }).catch(function(){ return []; });
+      return postLi({ canal: canal }).then(function(j){ if (!j || !Array.isArray(j.filas)) throw new Error('sin filas'); perfiles = j.perfiles || perfiles; return (filasDe[canal] = j.filas.map(function(f){ f.canal = canal; return f; })); })
+        .catch(function(){ falla.push(NOMBRE_CANAL[canal]); return filasDe[canal] || []; }); // se conserva lo último que sí se leyó
     })).then(function(ls){
+      otrosFalla = falla;
       var por = {};
       [].concat(ls[0], ls[1]).forEach(function(f){
         var id = (f.canal === 'correo' ? 'co:' : 'li:') + (f.contacto_id || f.evento_id);
@@ -666,7 +673,7 @@
       sumarRecientes(); pedirCitas();
       try { if (datos) pintarLista(); } catch (e) { console.warn('pintarLista', e); }
       // Una conversación «de fuera» entra a la lista al contestarla y cambia de id: se sigue mostrando la misma.
-      if (antes && !personaDe(sel)) { var hs = idsHilo(antes), y = otros.filter(function(o){ return o.canal === antes.canal && idsHilo(o).some(function(t){ return hs.indexOf(t) >= 0; }); })[0]; if (y) { guardarBorrador(); if (borradores[sel]) borradores[y.id] = borradores[sel]; sel = y.id; chatDe = ''; pintarLista(); if ($('cajaOtro')) $('cajaOtro').setAttribute('data-clave', ''); } }
+      if (antes && !personaDe(sel)) { var hs = idsHilo(antes), y = otros.filter(function(o){ return o.canal === antes.canal && idsHilo(o).some(function(t){ return hs.indexOf(t) >= 0; }); })[0]; if (y) { guardarBorrador(); var bd = borradores[chatDe] || borradores[sel]; if (bd) borradores[y.id] = bd; sel = y.id; chatDe = ''; pintarLista(); if ($('cajaOtro')) $('cajaOtro').setAttribute('data-clave', ''); } }
       if (sel && otro(sel)) refrescarChat();
       return cargarRecientes();
     });
@@ -706,8 +713,8 @@
   var equipoTel = {}; // se llena en agrupar()
   function esDelEquipo(c){ return !!equipoTel[diez(c.wa_id)]; }
   function correosConv(c){ if (esDelEquipo(c)) return []; var op = oporDe(c); return op && op.c.correo ? [String(op.c.correo).toLowerCase()] : []; }
-  function correosOtro(x){
-    var op = oporOtro(x), v = x.filas.map(function(f){ return String(f.correo_prospecto || '').toLowerCase(); });
+  function correosOtro(x, exacto){
+    var op = oporOtro(x, exacto), v = x.filas.map(function(f){ return String(f.correo_prospecto || '').toLowerCase(); });
     if (op && op.ct.correo) v.push(String(op.ct.correo).toLowerCase());
     return v.filter(function(c, i){ return c && v.indexOf(c) === i; });
   }
@@ -766,7 +773,7 @@
     var alta = function(n){ var i = nodos.push(n) - 1; padre.push(i); (aprendidos[n.id] || []).forEach(function(k){ liga(i, 'k:', k); }); return i; };
     ((datos && datos.convs) || []).forEach(function(c){
       var i = alta({ id: c.wa_id, canal: 'whatsapp', c: c }), t = diez(c.wa_id), op = !equipo[t] && oporDe(c);
-      liga(i, 'c:', t); if (op) { liga(i, 'e:', llaveCo(op.c.correo)); liga(i, 'l:', llaveLi(op.c.linkedin)); }
+      liga(i, 'c:', t); if (op && !telVarios[t]) { liga(i, 'e:', llaveCo(op.c.correo)); liga(i, 'l:', llaveLi(op.c.linkedin)); }
     });
     otros.forEach(function(x){
       var i = alta({ id: x.id, canal: x.canal, x: x }), op = oporOtro(x, true);
@@ -898,11 +905,12 @@
   function datosPersona(p){
     var li = '', ks = [], nombre = '';
     p.partes.forEach(function(q){
-      var op = q.c ? (esDelEquipo(q.c) ? null : oporDe(q.c)) : oporOtro(q.x, true), ct = op && (op.c || op.ct);
+      var op = q.c ? (esDelEquipo(q.c) || telVarios[diez(q.c.wa_id)] ? null : oporDe(q.c)) : oporOtro(q.x, true), ct = op && (op.c || op.ct);
       if (ct) { li = li || (llaveLi(ct.linkedin) ? ct.linkedin : ''); nombre = nombre || ct.nombre || ''; }
       if (q.x) { nombre = q.x.nombre !== 'Sin nombre' ? q.x.nombre : nombre; q.x.filas.forEach(function(f){ if (f.contacto_id) ks.push(f.contacto_id); if (llaveLi(f.linkedin_url)) li = li || f.linkedin_url; }); }
     });
-    var cs = correosP(p).filter(llaveCo);
+    // Solo correos de una liga exacta: el de una oportunidad encontrada por el nombre puede ser de un homónimo y uniría a dos personas.
+    var cs = p.partes.reduce(function(v, q){ return v.concat(q.c ? (telVarios[diez(q.c.wa_id)] ? [] : correosConv(q.c)) : correosOtro(q.x, true)); }, []).filter(function(c, i, l){ return llaveCo(c) && l.indexOf(c) === i; });
     return cs.length || li || ks.length ? { accion: 'persona', nombre: nombre, correos: cs, linkedin: li, contactos: ks.filter(function(k, i){ return ks.indexOf(k) === i; }) } : null;
   }
   function traerHilos(p){
@@ -937,7 +945,7 @@
     h.pedido = false; h.fallo = false; Object.keys(h.red).forEach(function(c){ h.red[c].ids = {}; h.red[c].fallo = false; });
     traerHilos(p); refrescarChat();
   }
-  function renovarHilos(){ var p = sel && personaDe(sel), h = p && p.h; hilosDe = {}; if (h) { hiloP(p); h.copia = {}; reintentarHilos(); } }
+  function renovarHilos(){ var p = sel && personaDe(sel), h = p && p.h; hilosDe = {}; if (h) { hiloP(p); h.copia = {}; h.copiados = {}; reintentarHilos(); } }
   // La copia guardada en el portal: sale mientras llega el hilo y es el respaldo si Amplemarket no contesta.
   function pedirCopia(h, x){
     if (x.fuera || h.copia[x.canal] !== undefined) return; h.copia[x.canal] = '';
@@ -953,6 +961,7 @@
       x.filas.slice().sort(function(a, b){ return String(a.enviado_ts || '').localeCompare(String(b.enviado_ts || '')); }).forEach(function(r){
         // Solo las enviadas después de esa respuesta: las anteriores ya vienen en su historial.
         if (!/enviad/.test(r.estado) || !r.enviado_ts || String(r.enviado_ts) < String(con.recibido_ts || '')) return;
+        ((h.copiados = h.copiados || {})[x.canal] = h.copiados[x.canal] || []).push({ cliente: false, texto: r.texto_final || r.borrador });
         out += '<div class="dia">' + esc(String(r.enviado_ts).slice(0, 10)) + '</div><div class="m persona"><div class="autor">Equipo · ' + esc(r.dueno) + ' · respuesta aprobada por ' + esc(r.revisado_por || '') + '</div><div style="white-space:pre-wrap">' + enlazar(r.texto_final || r.borrador) + '</div></div>';
       });
       h.copia[x.canal] = out; if (!redDe(h, x.canal).ms.length) hiloCambio(h);
@@ -1016,7 +1025,7 @@
   }
   function cuerpoOtro(p, x){
     var h = p.h, red = h && h.red[x.canal];
-    var out = red && red.ms.length ? burbujasHilo(x, red.ms) : (h && h.copia[x.canal]) || '';
+    var out = red && red.ms.length ? burbujasHilo(x, red.ms) : ((h && h.copia[x.canal]) || '') + enColaDe(x, (h && h.copiados && h.copiados[x.canal]) || [], red);
     return (out || '<div class="vacio">' + (!K ? 'Para traer el hilo falta la clave del portal.' : (red && red.pend ? 'Cargando la conversación…' : 'Sin historial guardado.')) + '</div>');
   }
   // Pone al día botones, estado y mensajes sin tocar la caja donde alguien puede estar escribiendo.
@@ -1078,7 +1087,7 @@
       '<div class="arriba"><span class="nom">' + esc(x.nombre) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
       (x.empresa ? '<span class="tel">' + esc(x.empresa) + '</span>' : '') +
       '<div class="prev">' + esc(String(f.contesto || '').replace(/\s+/g, ' ').slice(0, 140)) + '</div>' +
-      '<div class="etqs">' + etqsFunnel(op && op.o, p) + etqCita(correosP(p)) + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
+      '<div class="etqs">' + etqsFunnel((opP(p) || {}).o, p) + etqCita(correosP(p)) + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
       (x.pendiente ? '<span class="etq atender" data-tip="Hay una respuesta esperando aprobación">Por aprobar</span>' : '') +
       '<span class="etq" data-tip="Quién mandó la campaña; la respuesta sale de su ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + '">' + esc(x.dueno) + '</span>' +
       (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + etqsDemas(p, x.id) + '</div></div></div>';
@@ -1140,7 +1149,7 @@
   // ---- Contestar LinkedIn y correo desde aquí (22-dic-2026, Manuel). Sale por el mismo proceso que al aprobar en su pestaña
   // (webhook gr-portal-responder): correo del Gmail de quien lleva la conversación; LinkedIn, en cola en el suyo. Si hay un borrador
   // por aprobar aparece en la caja y enviarlo cuenta como su aprobación. Nada sale sin confirmar y nunca se reintenta solo.
-  var cajaBase = '';
+  var cajaBase = '', enCurso = {}, uidDe = {};
   function esSugerida(r){ return /"modo":"sugerencia"/.test(r.envio || ''); }
   function escrito(){ var t = $('texto'); return !!(t && t.value.trim() && t.value !== cajaBase); }
   function filaBase(x){
@@ -1156,11 +1165,11 @@
     var x = otro(sel), c = $('cajaOtro'); if (!x || !c) return;
     var b = borradorDe(x), f = b || filaBase(x), clave = [x.id, b ? b.evento_id + b.estado : '', f.dueno, perfiles.length, K ? 1 : 0].join('|');
     if (c.getAttribute('data-clave') === clave) return;
-    if (chatDe === x.id) guardarBorrador();
+    if (chatDe) { guardarBorrador(); if (chatDe !== x.id) borradores[x.id] = borradores[chatDe]; } // la misma conversación puede cambiar de id al unirse
     c.setAttribute('data-clave', clave);
     var falta = !K ? 'Para contestar falta la clave del portal: entra con la liga completa.' : !f.contacto_id ? 'No se puede contestar desde aquí: esta conversación no quedó ligada a una persona de Amplemarket. Contéstala desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + (f.dueno || 'quien la lleva') + '.' : '';
     if (falta) { c.innerHTML = '<div class="opciones"><span class="sale">' + esc(falta) + '</span></div>'; chatDe = ''; return; }
-    var base = b ? String((b.estado === 'error' && b.texto_final) || b.borrador || b.texto_final || '') : '', g = borradores[x.id], mio = g && g.texto.trim() && g.texto !== g.base;
+    var base = b ? String((b.estado === 'error' && b.texto_final) || b.borrador || b.texto_final || '') : '', g = borradorEscrito(x), mio = g && g.texto.trim() && g.texto !== g.base;
     c.innerHTML = '<div class="opciones">' + (b ? '<span class="etq atender">' + (b.estado === 'error' ? 'No salió' : base ? 'Borrador por aprobar' : 'Por aprobar, sin borrador') + '</span>' : '') +
       '<span class="sale">' + (b && b.estado === 'error' && b.error ? '<span class="fallo">' + esc(b.error) + '</span> ' : '') + esc(porDonde(x, f)) + '</span></div>' +
       '<div class="fila"><textarea id="texto" rows="1" aria-label="Tu respuesta" placeholder="Escribe tu respuesta por ' + NOMBRE_CANAL[x.canal] + '"></textarea><button class="btn" id="enviar">Enviar</button></div>';
@@ -1171,10 +1180,14 @@
     t.onkeydown = function(e){ if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviarOtro(); } };
   }
   function enviarOtro(){
-    var x = otro(sel), txt = $('texto').value.trim(); if (!x) return;
+    var x = otro(sel), txt = $('texto').value.trim(); if (!x) { toast('Esta conversación ya no está en la lista. Usa ↻ Actualizar; tu texto sigue en la caja'); return; }
+    if (enCurso[x.id]) { toast('Todavía se está enviando el mensaje anterior'); return; }
     if (!txt) { toast('Escribe un mensaje'); $('texto').focus(); return; }
     if (/\[Completar/i.test(txt)) { toast('Falta escribir la parte marcada con [Completar: …]'); $('texto').focus(); return; }
-    var b = borradorDe(x), f = b || filaBase(x), co = x.canal === 'correo', sug = vaASugerencia(x.canal, f.dueno), uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var b = borradorDe(x), f = b || filaBase(x), co = x.canal === 'correo', sug = vaASugerencia(x.canal, f.dueno), previo = uidDe[x.id],
+      // El mismo texto conserva su identificador hasta que se confirma: si el envío anterior sí salió, el servidor no lo repite.
+      uid = previo && !b && previo.txt === txt ? previo.uid : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    uidDe[x.id] = { txt: txt, uid: uid };
     var leer = function(t){ try { return JSON.parse(t || 'null'); } catch (e) { return null; } }, reu = b && leer(b.reunion), wa = b && leer(b.whatsapp), ops = '';
     // Las mismas casillas que trae el borrador en su pestaña, marcadas igual.
     if (b && co) ops += '<label class="op"><input type="checkbox" id="oAdj"' + (b.categoria === 'pide_info' || /one ?page/i.test(b.borrador || '') ? ' checked' : '') + '> Adjuntar el One Page</label>';
@@ -1189,22 +1202,24 @@
       '<div class="error" id="oErr" role="alert"></div><div class="pieModal"><button class="btn sec" id="oNo">Cancelar</button><button class="btn" id="oSi">' + (sug ? 'Sí, mandar' : 'Sí, enviar') + '</button></div>');
     $('oNo').onclick = cerrar; $('oSi').focus();
     $('oSi').onclick = function(){
+      if (enCurso[x.id]) return;
       var si = this, no = $('oNo'), capa = $('modal'), marcada = function(id){ return !!($(id) && $(id).checked); };
       if ($('oQuien') && $('oQuien').value.trim()) try { localStorage.setItem('gr_wa_quien', $('oQuien').value.trim()); } catch (e) {}
-      si.disabled = no.disabled = true; si.textContent = 'Enviando…'; $('oErr').textContent = ''; capa.onclick = null;
+      si.disabled = no.disabled = true; si.textContent = 'Enviando…'; $('oErr').textContent = ''; capa.onclick = null; capa.setAttribute('data-enviando', '1'); enCurso[x.id] = 1;
       var ctl = new AbortController(), reloj = setTimeout(function(){ ctl.abort(); }, 120000), resp = null;
-      var decir = function(t){ if ($('oErr')) { $('oErr').textContent = t; no.disabled = false; no.textContent = 'Volver al mensaje'; si.hidden = true; } else toast(t); };
+      var suya = function(){ return $('modal') === capa; }, listo = function(t){ delete uidDe[x.id]; if (suya()) cerrar(); toast(t); };
+      var decir = function(t){ capa.removeAttribute('data-enviando'); if (suya()) { $('oErr').textContent = t; no.disabled = false; no.textContent = 'Volver al mensaje'; si.hidden = true; } else toast(t); };
       fetch(BASE + 'gr-portal-responder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ k: K, canal: x.canal, contacto_id: f.contacto_id, thread_id: f.thread_id || '', id: f.evento_id || '', borrador: !!b, texto: txt, uid: uid, por: quienSoy(),
         adjuntar: marcada('oAdj'), crear_invitacion: marcada('oInv'), whatsapp: marcada('oWa') }) })
-        .then(function(r){ return r.json(); }).then(function(j){ if (!j || typeof j.ok !== 'boolean') throw new Error('sin respuesta'); resp = j; anotarEnvio(x, b, f, j, txt); return j; })
+        .then(function(r){ return r.json(); }).then(function(j){ if (!j || typeof j.ok !== 'boolean') throw new Error('sin respuesta'); resp = j; delete uidDe[x.id]; anotarEnvio(x, b, f, j, txt); return j; })
         .then(function(j){
-          if (j.ok) { cerrar(); toast(j.sugerencia ? 'Se le mandó a ' + f.dueno + ' para que lo envíe' : co ? 'Correo enviado desde el buzón de ' + f.dueno : 'Quedó en cola en el LinkedIn de ' + f.dueno); return; }
+          if (j.ok) { listo(j.sugerencia ? 'Se le mandó a ' + f.dueno + ' para que lo envíe' : co ? 'Correo enviado desde el buzón de ' + f.dueno : 'Quedó en cola en el LinkedIn de ' + f.dueno); return; }
           decir((j.repetido || /ya no está por aprobar/.test(j.error || '') ? '' : 'No se envió: ') + (j.error || 'error desconocido'));
         }).catch(function(e){
-          if (resp) { console.warn('anotarEnvio', e); if (resp.ok) { cerrar(); toast('Se envió, pero la pantalla no se puso al día. Usa ↻ Actualizar'); } else decir('No se envió: ' + (resp.error || 'error desconocido')); return; }
+          if (resp) { console.warn('anotarEnvio', e); if (resp.ok) listo('Se envió, pero la pantalla no se puso al día. Usa ↻ Actualizar'); else decir('No se envió: ' + (resp.error || 'error desconocido')); return; }
           // No se sabe si salió: no se ofrece reintentar, para no mandarlo dos veces. El texto sigue en la caja.
           decir('Se perdió la conexión y no sabemos si salió. Espera un minuto y usa ↻ Actualizar antes de volver a enviarlo. Tu texto sigue en la caja.');
-        }).finally(function(){ clearTimeout(reloj); });
+        }).finally(function(){ clearTimeout(reloj); delete enCurso[x.id]; });
     };
   }
   // Pone al día la conversación con lo que contestó el servidor, sin volver a leer todo el portal.
@@ -1218,8 +1233,8 @@
     }
     otros.concat(x).forEach(function(o){ if (o === x || o.canal === x.canal) o.pendiente = !!borradorDe(o); });
     // Si su pestaña ya estaba abierta, se quita de ahí la tarjeta sin recargarla (puede haber otra respuesta a medio editar).
-    if (j.ok && b) try { [].forEach.call($(x.canal === 'correo' ? 'rc' : 'li').querySelector('iframe').contentDocument.querySelectorAll('.card'), function(t){ if (t.getAttribute('data-id') === b.evento_id) t.remove(); }); } catch (e) {}
-    if (j.ok) { delete borradores[x.id]; if (chatDe === x.id && $('texto')) { $('texto').value = ''; cajaBase = ''; } }
+    if (j.ok && b) try { var marco = $(x.canal === 'correo' ? 'rc' : 'li').querySelector('iframe'); if (marco.contentWindow.grDecidida) marco.contentWindow.grDecidida(n); [].forEach.call(marco.contentDocument.querySelectorAll('.card'), function(t){ if (t.getAttribute('data-id') === b.evento_id) t.remove(); }); } catch (e) {}
+    if (j.ok) { olvidarBorrador(x); if ((chatDe === x.id || (otro(chatDe) && otro(chatDe) === otro(x.id))) && $('texto')) { $('texto').value = ''; cajaBase = ''; } }
     pintarLista(); if (otro(sel) !== otro(x.id)) return;
     if (j.ok && $('irAprobar') && !borradorDe(otro(sel))) $('irAprobar').remove();
     refrescarChat(); if (j.ok && $('msgs')) $('msgs').scrollTop = $('msgs').scrollHeight;
@@ -1395,7 +1410,7 @@
         '<div class="arriba"><span class="nom">' + esc(c.nombre || tel(c.wa_id)) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
         (c.nombre ? '<span class="tel">' + esc(tel(c.wa_id)) + '</span>' : '') +
         '<div class="prev">' + esc(ult ? ((ult.dir === 'saliente' ? (ult.autor === 'bot' ? 'Bot: ' : 'Tú: ') : '') + (ult.texto || '(' + ult.tipo + ')')) : '') + '</div>' +
-        '<div class="etqs">' + etqAtencion(c) + etqsFunnel(op && op.o, p) + etqCita(correosP(p)) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
+        '<div class="etqs">' + etqAtencion(c) + etqsFunnel((opP(p) || {}).o, p) + etqCita(correosP(p)) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
         '<span class="etq ' + (v.abierta ? 'abierta' : 'cerrada') + '" data-tip="' + (v.abierta ? 'Escribió en las últimas 24 h: le puedes mandar cualquier texto' : 'WhatsApp solo deja mandarle una plantilla aprobada') + '">' + (v.abierta ? 'Ventana abierta · quedan ' + horasVentana(c) + ' h' : 'Solo plantilla') + '</span>' +
         (lin.codigo ? '<span class="etq producto">' + esc(lin.nombre) + '</span>' : '') +
         (op && toqueVigente(op.o) ? '<span class="etq toque' + (/^(activo|respondio|correo_activo|linkedin_activo|correo_respondio|referido)$/.test(op.o.o3.estado) ? '' : ' mal') + '">' + esc(textoToque(op.o.o3)) + '</span>' : '') +
@@ -1617,6 +1632,8 @@
   }
   // Lo que se está escribiendo se guarda por conversación: no se pierde al cambiar de red ni se pasa a otra persona.
   var borradores = {}, chatDe = '';
+  function borradorEscrito(x){ return borradores[x.id] || borradores[Object.keys(borradores).filter(function(k){ return otro(k) === x; })[0]]; }
+  function olvidarBorrador(x){ Object.keys(borradores).forEach(function(k){ if (k === x.id || (otro(k) && otro(k) === otro(x.id))) delete borradores[k]; }); }
   function guardarBorrador(){ if (chatDe && $('texto')) borradores[chatDe] = { texto: $('texto').value, base: cajaBase, nota: !!($('comoNota') && $('comoNota').checked) }; }
   function pintarChat(bajar){
     if (otro(sel)) return;
@@ -1725,7 +1742,8 @@
     var nota = $('comoNota').checked;
     var f = (!nota && pendiente) ? pendiente : null;
     if (!txt && !f) return;
-    $('enviar').disabled = true;
+    var w = c.wa_id; if (enCurso[w]) { toast('Todavía se está enviando el mensaje anterior'); return; }
+    enCurso[w] = 1; $('enviar').disabled = true;
     var p;
     if (nota) p = api('nota', { wa_id: c.wa_id, texto: txt });
     else if (f) {
@@ -1736,10 +1754,15 @@
     }
     else p = api('enviar', { wa_id: c.wa_id, phone_id: c.phone_id, texto: txt });
     p.then(function(j){
+      delete enCurso[w];
       if (j.ok === false) { toast('No se envió: ' + (j.error || 'error de WhatsApp')); }
-      else { t.value = ''; if (f) { pendiente = null; } if (!nota && c.modo === 'bot') toast('La conversación pasó a tu cargo'); }
+      else {
+        // Se borra lo enviado aunque ya se haya abierto otro chat; si entre tanto escribieron algo nuevo, se conserva.
+        if (borradores[w] && borradores[w].texto.trim() === txt) delete borradores[w];
+        if (chatDe === w && $('texto') && $('texto').value.trim() === txt) $('texto').value = '';
+        if (f && pendiente === f) pendiente = null; if (!nota && c.modo === 'bot') toast('La conversación pasó a tu cargo'); }
       return cargar();
-    }).catch(function(e){ toast(e.message); }).finally(function(){ if ($('enviar')) { $('enviar').disabled = false; mostrarAdjunto(); ajustarCaja(); } });
+    }).catch(function(e){ delete enCurso[w]; toast(e.message); }).finally(function(){ if (chatDe === w && $('enviar')) { $('enviar').disabled = false; mostrarAdjunto(); ajustarCaja(); } });
   }
 
   function cambiarModo(modo){
@@ -2277,7 +2300,7 @@
 
   $('actualizar').onclick = actualizar;
   $('nuevo').onclick = function(){ abrirPlantilla(null); };
-  $('buscar').oninput = pintarLista;
+  var esperaBuscar = null; $('buscar').oninput = function(){ clearTimeout(esperaBuscar); esperaBuscar = setTimeout(pintarLista, 180); };
   $('filtros').onclick = function(e){
     var a = e.target.closest('[data-ayuda]');
     if (a) { var ka = a.getAttribute('data-ayuda'); ayudaAbierta[ka] = !ayudaAbierta[ka]; pintarFiltros(); return; }
@@ -2309,7 +2332,7 @@
     e.preventDefault(); e.target.click();
   });
   document.addEventListener('keydown', function(e){
-    if (e.key === 'Escape') cerrar();
+    if (e.key === 'Escape' && !($('modal') && $('modal').getAttribute('data-enviando'))) cerrar();
     if (e.key !== 'Tab' || !$('modal')) return;
     var v = $('modal').firstChild, fs = [].filter.call(v.querySelectorAll('a[href],button,input,select,textarea,summary'), function(x){ return !x.disabled && x.offsetParent; }); if (!fs.length) return;
     var a = document.activeElement, fin = fs[fs.length - 1];
