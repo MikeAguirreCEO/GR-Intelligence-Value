@@ -256,6 +256,11 @@
   .error{color:var(--mal);font-size:13px}
   .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:9}
   .volver{display:none}
+  .redes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--borde);background:#fff;flex:0 0 auto} .redes:empty{display:none}
+  .redes button{border:1px solid var(--borde);background:#fff;color:var(--texto);border-radius:18px;min-height:36px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+  .redes button.on{background:var(--marca);border-color:var(--marca);color:#fff;font-weight:650} .redes button:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+  .redes small{font-size:11px;font-weight:400} .redes label{font-size:12.5px;color:var(--tenue);margin-left:auto} .redes select{font:inherit;color:var(--texto);min-height:32px;border:1px solid var(--borde);border-radius:8px;padding:3px 6px}
+  .etq.canal-whatsapp{background:#dff3e6;color:#14532d} .m .autor .etq{font-weight:600;margin-right:4px} .hestado{font-size:12px;color:var(--tenue)} .hestado:empty{display:none}
   .mudanza{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:8;background:#7a4b00;color:#fff;padding:10px 40px 10px 16px;border-radius:12px;font-size:13.5px;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .mudanza a{color:#ffe7b3;font-weight:650} .mudanza button{position:absolute;right:8px;top:6px;border:0;background:none;color:#fff;font-size:18px;cursor:pointer}
   @media (max-width:760px){
@@ -385,7 +390,7 @@
       $('estado').textContent = 'Trayendo respuestas de Hootsuite…';
       antes = Promise.race([api('sync').catch(function(){}), new Promise(function(ok){ setTimeout(ok, 15000); })]);
     }
-    return antes.then(function(){ return Promise.all([cargar(), cargarOpor().then(cargarPerdidas)]); })
+    return antes.then(function(){ return Promise.all([cargar(), cargarOpor().then(cargarPerdidas)]); }).then(renovarHilos)
       .finally(function(){ actualizando = false; $('actualizar').disabled = false; });
   }
 
@@ -695,7 +700,8 @@
       .then(function(){ pintarLista(); });
   }
   // Los números de nuestro equipo son conversaciones de prueba: no cuentan, aunque algún contacto de HubSpot traiga ese celular.
-  function esDelEquipo(c){ var t = diez(c.wa_id); return conPerdidas().some(function(o){ return (o.contactos || []).some(function(ct){ return /@greatrevenue\.com$/i.test(ct.correo || '') && (ct.c10 || ct.cel10 || ct.tel10) === t; }); }); }
+  var equipoTel = {}; // se llena en agrupar()
+  function esDelEquipo(c){ return !!equipoTel[diez(c.wa_id)]; }
   function correosConv(c){ if (esDelEquipo(c)) return []; var op = oporDe(c); return op && op.c.correo ? [String(op.c.correo).toLowerCase()] : []; }
   function correosOtro(x){
     var op = oporOtro(x), v = x.filas.map(function(f){ return String(f.correo_prospecto || '').toLowerCase(); });
@@ -724,27 +730,279 @@
   function sumarRecientes(){
     otros = otros.filter(function(x){ return !x.fuera; });
     var conocidos = {};
-    otros.forEach(function(x){ x.hilosExtra = []; x.filas.forEach(function(f){ if (f.thread_id) conocidos[x.canal + f.thread_id] = 1; }); });
+    otros.forEach(function(x){ x.hilosExtra = []; x.act = 0; x.filas.forEach(function(f){ if (f.thread_id) conocidos[x.canal + f.thread_id] = x; }); });
     recientes.forEach(function(h){
-      if (conocidos[h.canal + h.thread_id]) return;
-      conocidos[h.canal + h.thread_id] = 1;
+      var ya = conocidos[h.canal + h.thread_id];
+      if (ya) { ya.act = Math.max(ya.act || 0, segs(h.fecha)); return; }
       var pre = h.canal === 'correo' ? 'co:' : 'li:', x = null;
-      (h.contactos || []).forEach(function(c){ x = x || otro(pre + c); });
-      if (x) { x.hilosExtra.push(h.thread_id); return; }
-      var f = { evento_id: '', canal: h.canal, thread_id: h.thread_id, contacto_id: (h.contactos || [])[0] || '', prospecto: h.nombre, dueno: h.dueno, secuencia: h.secuencia, contesto: h.texto, recibido_ts: h.fecha, estado: 'fuera', etiqueta: h.etiqueta };
-      otros.push({ id: pre + 'h' + h.thread_id, canal: h.canal, filas: [f], ult: f, ts: Math.floor((Date.parse(h.fecha) || 0) / 1000), fuera: true, pendiente: false, hilosExtra: [], nombre: h.nombre || 'Sin nombre', empresa: '', puesto: '', dueno: h.dueno || '' });
+      (h.contactos || []).forEach(function(c){ x = x || otros.find(function(y){ return y.id === pre + c; }); });
+      if (x) { x.hilosExtra.push(h.thread_id); x.act = Math.max(x.act || 0, segs(h.fecha)); conocidos[h.canal + h.thread_id] = x; return; }
+      x = deHilo(h); otros.push(x); conocidos[h.canal + h.thread_id] = x;
     });
+  }
+  // Un hilo de Amplemarket que no está en gr-li-lista, con la misma forma que las demás conversaciones.
+  function deHilo(h){
+    var f = { evento_id: '', canal: h.canal, thread_id: h.thread_id, contacto_id: (h.contactos || [])[0] || '', prospecto: h.nombre, dueno: h.dueno, secuencia: h.secuencia, contesto: h.texto, recibido_ts: h.fecha, estado: 'fuera', etiqueta: h.etiqueta };
+    return { id: (h.canal === 'correo' ? 'co:' : 'li:') + 'h' + h.thread_id, canal: h.canal, filas: [f], ult: f, ts: segs(h.fecha), act: segs(h.fecha), fuera: true, pendiente: false, hilosExtra: [], nombre: h.nombre || 'Sin nombre', empresa: '', puesto: '', dueno: h.dueno || '' };
   }
   // 20-dic-2026: la señal solo se muestra si es de DUO. Hasta hoy el proceso tomaba un pedazo del nombre de una secuencia con guion («+5,000 - 10,001 2.0») como señal; las respuestas guardadas antes del arreglo así no la muestran.
   function senalValida(f){ var s = String((f && f.senal) || '').trim(), sec = String((f && f.secuencia) || ''), cab = sec.split(/\s[–-]\s/)[0] || ''; if (!s) return ''; if (/^(Interactuó|Publicó|Cambió de trabajo|Está contratando|Lo ascendieron)/.test(s)) return s; return (/,/.test(cab) && !/_/.test(cab)) ? s : ''; }
-  function otro(id){ return otros.find(function(x){ return x.id === id; }); }
+  // Una sola conversación por persona (22-dic-2026, Manuel). Cada persona junta sus partes: WhatsApp, LinkedIn y correo. Se unen
+  // solo si comparten correo, LinkedIn, celular o la misma ficha de Amplemarket; nunca solo por el nombre. `sel` sigue siendo la
+  // parte abierta (por ella se responde) y `vista` dice si se ve esa red o la cronológica con todas.
+  var personas = [], idxPersona = {}, idxOtro = {}, hilosDe = {}, aprendidos = {}, vista = 'red', tocado = false;
+  function otro(id){ return idxOtro[id] || otros.find(function(x){ return x.id === id; }); }
+  function personaDe(id){ return idxPersona[id] || null; }
+  function llaveLi(u){ var m = /\/in\/([^\/?#]+)/i.exec(String(u || '')); if (!m) return ''; try { return decodeURIComponent(m[1]).toLowerCase(); } catch (e) { return m[1].toLowerCase(); } }
+  function llaveCo(c){ c = String(c || '').trim().toLowerCase(); return c.indexOf('@') > 0 && !/@(greatrevenue|hootsuite)\.com$/.test(c) ? c : ''; }
+  function agrupar(){
+    var equipo = equipoTel = {}, nodos = [], padre = [], de = {};
+    conPerdidas().forEach(function(o){ (o.contactos || []).forEach(function(ct){ if (/@greatrevenue\.com$/i.test(ct.correo || '')) equipo[ct.c10 || ct.cel10 || ct.tel10] = 1; }); });
+    var raiz = function(i){ while (padre[i] !== i) i = padre[i]; return i; };
+    var liga = function(i, tipo, v){ if (!v) return; var k = tipo + v; if (de[k] === undefined) de[k] = i; else padre[raiz(i)] = raiz(de[k]); };
+    var alta = function(n){ var i = nodos.push(n) - 1; padre.push(i); (aprendidos[n.id] || []).forEach(function(k){ liga(i, 'k:', k); }); return i; };
+    ((datos && datos.convs) || []).forEach(function(c){
+      var i = alta({ id: c.wa_id, canal: 'whatsapp', c: c }), t = diez(c.wa_id), op = !equipo[t] && oporDe(c);
+      liga(i, 'c:', t); if (op) { liga(i, 'e:', llaveCo(op.c.correo)); liga(i, 'l:', llaveLi(op.c.linkedin)); }
+    });
+    otros.forEach(function(x){
+      var i = alta({ id: x.id, canal: x.canal, x: x }), op = oporOtro(x, true);
+      x.filas.forEach(function(f){ liga(i, 'e:', llaveCo(f.correo_prospecto)); liga(i, 'l:', llaveLi(f.linkedin_url)); liga(i, 'k:', f.contacto_id); });
+      if (op) { liga(i, 'e:', llaveCo(op.ct.correo)); liga(i, 'l:', llaveLi(op.ct.linkedin)); }
+    });
+    var por = {}; personas = []; idxPersona = {}; idxOtro = {};
+    nodos.forEach(function(n, i){ var r = raiz(i), p = por[r]; if (!p) { p = por[r] = { nodos: [] }; personas.push(p); } p.nodos.push(n); });
+    personas.forEach(function(p){
+      p.partes = p.nodos.filter(function(n){ return n.c; });
+      p.ids = p.nodos.map(function(n){ return n.id; });
+      var hs = p.ids.map(function(id){ return hilosDe[id]; }).filter(Boolean);
+      p.h = hs.filter(function(h){ return h.pedido; })[0] || hs[0] || null;
+      ['linkedin', 'correo'].forEach(function(canal){
+        var xs = p.nodos.filter(function(n){ return n.canal === canal; }).map(function(n){ return n.x; }).concat(((p.h && p.h.extras) || []).filter(function(x){ return x.canal === canal; }));
+        if (!xs.length) return;
+        var x = juntar(xs); p.partes.push({ id: x.id, canal: canal, x: x });
+        xs.forEach(function(y){ idxOtro[y.id] = x; idxPersona[y.id] = p; });
+      });
+      p.ids.forEach(function(id){ idxPersona[id] = p; });
+      p.id = p.ids[0]; delete p.nodos;
+      p.ts = Math.max.apply(null, p.partes.map(function(q){ return ultimoContacto(q, p); }));
+      if (!p.ts) p.ts = Math.max.apply(null, p.partes.map(function(q){ return q.c ? q.c.ultimo_ts || 0 : 0; })); // nada le ha llegado todavía
+    });
+  }
+  // Varias conversaciones de la misma persona en la misma red se ven como una.
+  function juntar(xs){
+    if (xs.length === 1) return xs[0];
+    xs = xs.slice().sort(function(a, b){ return (a.fuera ? 1 : 0) - (b.fuera ? 1 : 0) || b.ts - a.ts; });
+    var filas = [], extra = [];
+    xs.forEach(function(x){ filas = filas.concat(x.filas); extra = extra.concat(x.hilosExtra || []); });
+    return Object.assign({}, xs[0], { filas: filas, hilosExtra: extra, pendiente: xs.some(function(x){ return x.pendiente; }), ts: Math.max.apply(null, xs.map(function(x){ return x.ts; })), act: Math.max.apply(null, xs.map(function(x){ return x.act || 0; })) });
+  }
+  // Último mensaje que sí llegó en esa red, de la persona o nuestro. Los fallidos, las notas y lo que está en cola no cuentan.
+  function ultimoContacto(q, p){
+    if (q.c) return q.c.msgs.reduce(function(t, m){ return (m.dir === 'entrante' || m.dir === 'saliente') && (m.estado || '').indexOf('fallido') !== 0 ? Math.max(t, m.ts || 0) : t; }, 0);
+    var red = p && p.h && p.h.red[q.canal], t = Math.max(q.x.ts || 0, q.x.act || 0);
+    q.x.filas.forEach(function(r){ if (/enviad/.test(r.estado) && r.entrega !== 'en_cola') t = Math.max(t, segs(r.enviado_ts)); });
+    if (red) red.ms.forEach(function(m){ t = Math.max(t, segs(m.fecha)); });
+    return t;
+  }
+  function porContacto(p){ return p.partes.slice().sort(function(a, b){ return ultimoContacto(b, p) - ultimoContacto(a, p); }); }
+  function principal(p){ return porContacto(p)[0]; }
+  function correosP(p){ return p.partes.reduce(function(v, q){ return v.concat(q.c ? correosConv(q.c) : correosOtro(q.x)); }, []).filter(function(c, i, l){ return l.indexOf(c) === i; }); }
+  function textoP(p){
+    return p.partes.map(function(q){
+      if (q.x) return q.x.nombre + ' ' + q.x.empresa + ' ' + q.x.dueno + ' ' + q.x.filas.map(function(f){ return f.contesto || ''; }).join(' ');
+      var op = oporDe(q.c); return q.c.nombre + ' ' + q.c.wa_id + ' ' + (op ? op.o.nombre + ' ' + (op.o.campana || '') : '') + ' ' + q.c.msgs.map(function(m){ return m.texto; }).join(' ');
+    }).join(' ').toLowerCase();
+  }
+  // Los filtros cuentan personas: basta con que una de sus redes cumpla. Lo que depende de la oportunidad se mira en las partes
+  // que sí la tienen, para que nadie salga «Sin oportunidad» solo porque una de sus redes no quedó ligada.
+  var DE_OPOR = { linea: 1, etapa: 1, senal: 1, origen: 1, firma: 1 };
+  function pasaFilaP(p, k, v){
+    if (!v || (k === 'atiende' && v === 'todas')) return true;
+    var ls = p.partes, con = DE_OPOR[k] && v !== 'meeting_booked' ? ls.filter(function(q){ return q.c ? oporDe(q.c) : oporOtro(q.x); }) : [];
+    return (con.length ? con : ls).some(function(q){ return q.c ? pasaFila(q.c, k, v) : pasaOtroFila(q.x, k, v); });
+  }
+  function pasaP(p, salvo){ return Object.keys(F).every(function(k){ return k === salvo || pasaFilaP(p, k, F[k]); }); }
+  // En la lista: las otras redes de la persona y lo que tenga pendiente en ellas.
+  function etqsDemas(p, id){
+    return p.partes.filter(function(q){ return q.id !== id; }).map(function(q){
+      return '<span class="etq canal-' + q.canal + '" data-tip="También hay mensajes en esta red">' + NOMBRE_CANAL[q.canal] + '</span>' +
+        (q.c ? etqAtencion(q.c) + (q.c.sin_leer ? '<span class="contador">' + q.c.sin_leer + '</span>' : '') : (q.x.pendiente ? '<span class="etq atender" data-tip="Hay una respuesta esperando aprobación">Por aprobar en ' + NOMBRE_CANAL[q.canal] + '</span>' : ''));
+    }).join('');
+  }
+
+  // ---- Los hilos de LinkedIn y correo de la persona abierta. Se leen una vez y se guardan hasta ↻ Actualizar.
+  function hiloP(p){
+    if (!p.h) p.h = { pedido: false, buscando: false, fallo: false, red: {}, copia: {}, extras: [] };
+    p.ids.forEach(function(id){ hilosDe[id] = p.h; }); return p.h;
+  }
+  function redDe(h, canal){ return h.red[canal] || (h.red[canal] = { ids: {}, ms: [], vistos: {}, pend: 0, fallo: false }); }
+  function idsHilo(x){
+    return x.filas.slice().sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); }).map(function(r){ return String(r.thread_id || ''); }).concat(x.hilosExtra || [])
+      .filter(function(t, i, l){ return t && l.indexOf(t) === i; }).slice(0, 10);
+  }
+  function pedirRed(h, canal, ids){
+    var red = redDe(h, canal), faltan = ids.filter(function(t){ return !red.ids[t]; });
+    faltan.forEach(function(t){ red.ids[t] = 1; });
+    for (var i = 0; i < faltan.length; i += 5) (function(tanda){
+      red.pend++;
+      postHilo({ accion: 'hilo', canal: canal, thread_ids: tanda }, 45000).then(function(j){
+        if (!j || !j.ok || !j.completo) red.fallo = true;
+        ((j && j.mensajes) || []).forEach(function(m){ var k = m.fecha + (m.cliente ? 'c' : 'e') + huellaMsj(m.texto); if (!red.vistos[k]) { red.vistos[k] = 1; red.ms.push(m); } });
+        red.ms.sort(function(a, b){ return segs(a.fecha) - segs(b.fecha); });
+      }).catch(function(){ red.fallo = true; }).then(function(){ red.pend--; hiloCambio(h); });
+    })(faltan.slice(i, i + 5));
+  }
+  function datosPersona(p){
+    var li = '', ks = [], nombre = '';
+    p.partes.forEach(function(q){
+      var op = q.c ? (esDelEquipo(q.c) ? null : oporDe(q.c)) : oporOtro(q.x, true), ct = op && (op.c || op.ct);
+      if (ct) { li = li || (llaveLi(ct.linkedin) ? ct.linkedin : ''); nombre = nombre || ct.nombre || ''; }
+      if (q.x) { nombre = q.x.nombre !== 'Sin nombre' ? q.x.nombre : nombre; q.x.filas.forEach(function(f){ if (f.contacto_id) ks.push(f.contacto_id); if (llaveLi(f.linkedin_url)) li = li || f.linkedin_url; }); }
+    });
+    var cs = correosP(p).filter(llaveCo);
+    return cs.length || li || ks.length ? { accion: 'persona', nombre: nombre, correos: cs, linkedin: li, contactos: ks.filter(function(k, i){ return ks.indexOf(k) === i; }) } : null;
+  }
+  function traerHilos(p){
+    if (!K || !p) return;
+    var h = hiloP(p);
+    p.partes.forEach(function(q){ if (q.x) { pedirRed(h, q.canal, idsHilo(q.x)); pedirCopia(h, q.x); } });
+    var d = !h.pedido && datosPersona(p); if (!d) return;
+    h.pedido = true; h.buscando = true; h.fallo = false;
+    postHilo(d, 45000).then(function(j){
+      if (!j || !j.ok) { h.fallo = true; return; }
+      if (!j.completo) h.fallo = true;
+      h.mas = !!j.mas;
+      p.ids.forEach(function(id){ aprendidos[id] = j.contactos || []; });
+      ['linkedin', 'correo'].forEach(function(canal){
+        var hs = (j.hilos || []).filter(function(x){ return x.canal === canal; }); if (!hs.length) return;
+        if (!p.partes.some(function(q){ return q.canal === canal; })) h.extras.push(Object.assign(deHilo(hs[0]), { hilosExtra: hs.slice(1).map(function(x){ return x.thread_id; }) }));
+        pedirRed(h, canal, hs.map(function(x){ return x.thread_id; }));
+      });
+    }).catch(function(){ h.fallo = true; }).then(function(){ h.buscando = false; hiloCambio(h); });
+  }
+  // Llegó algo de la persona abierta. Si el último contacto real fue en otra red y nadie ha tocado el chat, se cambia a esa.
+  function hiloCambio(h){
+    pintarLista();
+    var p = sel && personaDe(sel); if (!p || p.h !== h) return;
+    var quieto = !h.buscando && !Object.keys(h.red).some(function(c){ return h.red[c].pend; }), m = principal(p);
+    if (quieto && !tocado && vista === 'red' && m.id !== sel && !otroIgual(m.id) && !($('texto') && $('texto').value)) return irA(m.id, 'red');
+    refrescarChat();
+  }
+  function otroIgual(id){ return !!otro(sel) && otro(sel) === otro(id); }
+  function reintentarHilos(){
+    var p = personaDe(sel); if (!p) return; var h = hiloP(p);
+    h.pedido = false; h.fallo = false; Object.keys(h.red).forEach(function(c){ h.red[c].ids = {}; h.red[c].fallo = false; });
+    traerHilos(p); refrescarChat();
+  }
+  function renovarHilos(){ var p = sel && personaDe(sel), h = p && p.h; hilosDe = {}; if (h) { hiloP(p); h.copia = {}; reintentarHilos(); } }
+  // La copia guardada en el portal: sale mientras llega el hilo y es el respaldo si Amplemarket no contesta.
+  function pedirCopia(h, x){
+    if (x.fuera || h.copia[x.canal] !== undefined) return; h.copia[x.canal] = '';
+    var ordenadas = x.filas.filter(function(r){ return r.evento_id; }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); });
+    // Los toques automáticos y los permisos de referidos se guardan sin historial: se toma la última respuesta que sí lo tiene.
+    var con = ordenadas.filter(function(r){ return !/-toque\d|permiso-referidos/.test(r.evento_id); })[0] || ordenadas[0]; if (!con) return;
+    postLi({ canal: x.canal, id: con.evento_id }).then(function(j){
+      var out = '', dia = '';
+      burbujasHistorial((j.fila || {}).historial).forEach(function(b){
+        if (b.dia !== dia) { dia = b.dia; out += '<div class="dia">' + esc(b.dia) + '</div>'; }
+        out += '<div class="m ' + (b.cliente ? 'cliente' : 'persona') + '">' + (b.autor ? '<div class="autor">' + esc(b.autor) + '</div>' : '') + '<div style="white-space:pre-wrap">' + enlazar(b.texto) + '</div></div>';
+      });
+      x.filas.slice().sort(function(a, b){ return String(a.enviado_ts || '').localeCompare(String(b.enviado_ts || '')); }).forEach(function(r){
+        // Solo las enviadas después de esa respuesta: las anteriores ya vienen en su historial.
+        if (!/enviad/.test(r.estado) || !r.enviado_ts || String(r.enviado_ts) < String(con.recibido_ts || '')) return;
+        out += '<div class="dia">' + esc(String(r.enviado_ts).slice(0, 10)) + '</div><div class="m persona"><div class="autor">Equipo · ' + esc(r.dueno) + ' · respuesta aprobada por ' + esc(r.revisado_por || '') + '</div><div style="white-space:pre-wrap">' + enlazar(r.texto_final || r.borrador) + '</div></div>';
+      });
+      h.copia[x.canal] = out; if (!redDe(h, x.canal).ms.length) hiloCambio(h);
+    }).catch(function(){});
+  }
+
+  // ---- Botones por red y vista cronológica.
+  function nombreParte(p, q){ return NOMBRE_CANAL[q.canal] + (q.c && p.partes.filter(function(x){ return x.c; }).length > 1 ? ' ' + diez(q.id).slice(-4) : ''); }
+  function parteAbierta(p){ return p.partes.filter(function(q){ return q.id === sel || (q.x && q.x === otro(sel)); })[0] || p.partes[0]; }
+  function barraRedes(p){
+    var ls = porContacto(p), ab = parteAbierta(p), varias = ls.length > 1;
+    return ls.map(function(q, i){
+      var on = vista === 'red' && q === ab;
+      return '<button type="button" data-red="' + esc(q.id) + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-tip="' + (i ? 'Ver solo los mensajes de esta red' : 'La red del último mensaje que sí llegó, de la persona o nuestro') + '">' + esc(nombreParte(p, q)) + (i || !varias ? '' : ' <small>· último contacto</small>') + '</button>';
+    }).join('') + (varias ? '<button type="button" data-red="crono" class="' + (vista === 'crono' ? 'on' : '') + '" aria-pressed="' + (vista === 'crono') + '" data-tip="Todos los mensajes de todas las redes, por fecha">Cronológica</button>' : '') +
+      (varias && vista === 'crono' ? '<label>Respondes por <select id="porRed">' + ls.map(function(q){ return '<option value="' + esc(q.id) + '"' + (q === ab ? ' selected' : '') + '>' + esc(nombreParte(p, q)) + '</option>'; }).join('') + '</select></label>' : '');
+  }
+  function marcoRedes(id){ var p = personaDe(id); return '<div class="redes" id="redes" role="group" aria-label="Red de la conversación">' + (p ? barraRedes(p) : '') + '</div><div class="aviso hestado" id="hiloEstado" role="status">' + (p ? estadoHilos(p) : '') + '</div>'; }
+  function estadoHilos(p){
+    var h = p.h, ab = parteAbierta(p); if (!h) return '';
+    var redes = Object.keys(h.red).filter(function(c){ return vista === 'crono' || c === ab.canal; }), n = 0;
+    var trae = redes.filter(function(c){ return h.red[c].pend; }), mal = redes.filter(function(c){ return h.red[c].fallo; });
+    if (trae.length) return 'Trayendo los mensajes de ' + lista(trae.map(function(c){ return NOMBRE_CANAL[c]; })) + '…';
+    if (h.buscando) return 'Buscando hilos anteriores en LinkedIn y correo…';
+    if (mal.length || h.fallo) return '<b>' + (mal.length ? 'No se pudieron traer todos los mensajes de ' + lista(mal.map(function(c){ return NOMBRE_CANAL[c]; })) : 'No se pudieron buscar todos los hilos anteriores') + '.</b> Puede faltar parte de la conversación. <button class="btn sec" id="hiloOtra" type="button">Reintentar</button>';
+    redes.forEach(function(c){ n += h.red[c].ms.length; });
+    if (vista === 'crono') p.partes.forEach(function(q){ if (q.c) n += q.c.msgs.length; });
+    else if (ab.c) return '';
+    if (!n) return ab.x && !idsHilo(ab.x).length ? 'Esta respuesta no quedó ligada a su hilo de Amplemarket: ves la última copia guardada.' : '';
+    return (h.mas ? 'Se muestran los 10 hilos más recientes de cada red · ' : 'Conversación completa · ') + n + (n === 1 ? ' mensaje' : ' mensajes');
+  }
+  function burbujaWa(m, red){
+    var cls = m.dir === 'nota' ? 'nota' : (m.dir === 'entrante' ? 'cliente' : (m.autor === 'bot' ? 'bot' : 'persona'));
+    if ((m.estado || '').indexOf('fallido') === 0) cls += ' fallo';
+    var desdeHs = (m.estado || '').indexOf('Hootsuite') >= 0;
+    var autor = m.dir === 'nota' ? 'Nota interna' : (m.dir === 'saliente' ? (m.autor === 'bot' ? (desdeHs ? 'Agente virtual de Hootsuite' : 'Bot') : (m.tipo === 'plantilla' ? 'Plantilla' : (desdeHs ? 'Equipo · desde Hootsuite' : 'Equipo'))) : '');
+    return '<div class="m ' + cls + '">' + (autor || red ? '<div class="autor">' + (red || '') + autor + '</div>' : '') + cuerpoMsg(m) +
+      '<div class="pie">' + (m.dir === 'saliente' ? '<button class="enlace corregir" data-id="' + esc(m.id) + '" title="Decir qué estuvo mal y cómo lo dirías tú (llega a Mejoras)">Corregir</button>' : '') + ((m.estado || '').indexOf('fallido') === 0 ? '<span>' + esc(m.estado.replace('fallido: ', '')) + '</span>' : '') + '<span>' + hora(m.ts) + '</span>' + check(m) + '</div></div>';
+  }
+  function etqRed(canal){ return '<span class="etq canal-' + canal + '">' + NOMBRE_CANAL[canal] + '</span>'; }
+  // Lo que va dentro de #msgs, según la vista: una red o todas por fecha.
+  function cuerpoChat(){
+    var p = personaDe(sel), dia = '', out = '', todos = [], cola = '';
+    var pon = function(ts, html){ var d = diaClave(ts); if (d !== dia) { dia = d; out += '<div class="dia">' + esc(nombreDia(ts)) + '</div>'; } out += html; };
+    if (vista !== 'crono' || !p) {
+      var c = conv(sel); if (c) { c.msgs.forEach(function(m){ pon(m.ts, burbujaWa(m)); }); return out; }
+      return p ? cuerpoOtro(p, otro(sel)) : '';
+    }
+    p.partes.forEach(function(q){
+      if (q.c) { q.c.msgs.forEach(function(m){ todos.push({ ts: m.ts, html: burbujaWa(m, etqRed('whatsapp')) }); }); return; }
+      var ms = (p.h && p.h.red[q.canal] || { ms: [] }).ms;
+      ms.forEach(function(m){ todos.push({ ts: segs(m.fecha), html: burbujaHilo(m, m.cliente ? m.de : 'Equipo · ' + m.de, etqRed(q.canal)) }); });
+      cola += enColaDe(q.x, ms) + avisoBorrador(q.x);
+    });
+    todos.map(function(t, i){ t.i = i; return t; }).sort(function(a, b){ return a.ts - b.ts || a.i - b.i; }).forEach(function(t){ pon(t.ts, t.html); });
+    return (out + cola) || '<div class="vacio">Cargando la conversación…</div>';
+  }
+  function avisoBorrador(x){
+    var f = x.filas.filter(function(r){ return r.estado === 'pendiente' || r.estado === 'error'; })[0]; if (!f) return '';
+    return '<div class="aviso" style="margin:8px 0">Hay un borrador de ' + NOMBRE_CANAL[x.canal] + ' esperando aprobación: «' + esc(String(f.borrador || '').slice(0, 220)) + (String(f.borrador || '').length > 220 ? '…' : '') + '»</div>';
+  }
+  function cuerpoOtro(p, x){
+    var h = p.h, red = h && h.red[x.canal];
+    var out = red && red.ms.length ? burbujasHilo(x, red.ms) : (h && h.copia[x.canal]) || '';
+    return (out || '<div class="vacio">' + (!K ? 'Para traer el hilo falta la clave del portal.' : (red && red.pend ? 'Cargando la conversación…' : 'Sin historial guardado.')) + '</div>') + avisoBorrador(x);
+  }
+  // Pone al día botones, estado y mensajes sin tocar la caja donde alguien puede estar escribiendo.
+  function refrescarChat(){
+    var p = personaDe(sel), ms = $('msgs'); if (!p || !ms) return;
+    var fin = !tocado || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 60, desde = ms.scrollHeight - ms.scrollTop;
+    if ($('redes')) $('redes').innerHTML = barraRedes(p);
+    if ($('hiloEstado')) $('hiloEstado').innerHTML = estadoHilos(p);
+    if (vista === 'crono' || otro(sel)) { ms.innerHTML = cuerpoChat(); ms.scrollTop = fin ? ms.scrollHeight : ms.scrollHeight - desde; }
+    if (otro(sel)) ponerPorqueOtro(msPorque(p, otro(sel)));
+  }
+  function msPorque(p, x){ var red = p.h && p.h.red[x.canal]; return red && red.ms.length && !red.pend && !red.fallo ? red.ms.map(function(m){ return { ts: segs(m.fecha), cliente: m.cliente, texto: m.texto, estado: '' }; }) : null; }
+  function leidasCrono(){ var p = personaDe(sel); if (p) p.partes.forEach(function(q){ if (q.c) marcarLeida(q.c); }); }
+  function irA(id, v){ vista = v; if (otro(id)) abrirOtro(id); else abrir(id); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('#redes [data-red]');
+    if (b) { tocado = true; var v = b.getAttribute('data-red'); if (v === 'crono') irA(sel, 'crono'); else irA(v, 'red'); }
+    if (e.target.id === 'hiloOtra') reintentarHilos();
+  });
+  document.addEventListener('change', function(e){ if (e.target.id === 'porRed') { tocado = true; irA(e.target.value, 'crono'); } });
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function(t){ document.addEventListener(t, function(e){ if (e.target.closest && e.target.closest('#chat')) tocado = true; }, { passive: true }); });
   // 20-dic-2026 (Mike: «los filtros no están funcionando»): cada respuesta de LinkedIn o correo se liga a su oportunidad
   // abierta por el correo o el LinkedIn del contacto, y pasa por los mismos filtros que WhatsApp. Lo que es solo de
   // WhatsApp (ventana de 24 h, toques, plantillas, bot) no aplica a estas respuestas.
   var idxOtrosDe = null, idxOtrosMap = null;
   function normLi(u){ return String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); }
   function normNombre(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
-  function oporOtro(x){
+  function oporOtro(x, exacto){
     if (!opor) return null;
     if (idxOtrosDe !== opor) {
       idxOtrosMap = { co: {}, li: {}, nom: {} }; idxOtrosDe = opor;
@@ -754,7 +1012,7 @@
     var op = null;
     x.filas.some(function(f){ op = (f.correo_prospecto && idxOtrosMap.co[String(f.correo_prospecto).toLowerCase()]) || (f.linkedin_url && idxOtrosMap.li[normLi(f.linkedin_url)]) || null; return !!op; });
     // Las que se leen directo de Amplemarket no traen correo ni LinkedIn: se ligan por nombre completo solo si hay una sola oportunidad.
-    if (!op && x.fuera) { var mismos = idxOtrosMap.nom[normNombre(x.nombre)] || []; if (mismos.length === 1) op = mismos[0]; }
+    if (!op && x.fuera && !exacto) { var mismos = idxOtrosMap.nom[normNombre(x.nombre)] || []; if (mismos.length === 1) op = mismos[0]; }
     return op;
   }
   function lineaOtro(x){
@@ -791,27 +1049,18 @@
     if (k === 'firma') { if (op) return op.o.remitente === v; var sa = function(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase(); }; return sa(x.dueno) === sa(nombreRemitente(v)); }
     return true;
   }
-  function pasaOtro(x, salvo){ return Object.keys(F).every(function(k){ return k === salvo || pasaOtroFila(x, k, F[k]); }); }
   function soloCanal(){ return Object.keys(F).every(function(k){ return k === 'canal' || !F[k] || (k === 'atiende' && F[k] === 'todas'); }); }
-  function otrosVisibles(q){
-    if (F.canal === 'whatsapp') return [];
-    return otros.filter(function(x){
-      if (!pasaOtro(x)) return false;
-      if (!q) return true;
-      return (x.nombre + ' ' + x.empresa + ' ' + x.dueno + ' ' + (x.ult.contesto || '')).toLowerCase().indexOf(q) >= 0;
-    });
-  }
-  function itemOtro(x){
+  function itemOtro(x, p){
     var f = x.ult, op = oporOtro(x), ini = x.canal === 'linkedin' ? 'in' : '✉';
-    return '<div class="item item-otro' + (x.id === sel ? ' sel' : '') + '" data-o="' + esc(x.id) + '">' +
+    return '<div class="item item-otro' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" data-p="' + esc(p.id) + '">' +
       '<div class="ava">' + ini + '</div><div class="cuerpo">' +
-      '<div class="arriba"><span class="nom">' + esc(x.nombre) + '</span><span class="hora">' + cuando(x.ts) + '</span></div>' +
+      '<div class="arriba"><span class="nom">' + esc(x.nombre) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
       (x.empresa ? '<span class="tel">' + esc(x.empresa) + '</span>' : '') +
       '<div class="prev">' + esc(String(f.contesto || '').replace(/\s+/g, ' ').slice(0, 140)) + '</div>' +
-      '<div class="etqs">' + (op ? etqsFunnel(op.o) : '') + etqCita(correosOtro(x)) + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
+      '<div class="etqs">' + (op ? etqsFunnel(op.o) : '') + etqCita(correosP(p)) + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
       (x.pendiente ? '<span class="etq atender" data-tip="Hay una respuesta esperando aprobación">Por aprobar</span>' : '') +
       '<span class="etq" data-tip="Quién mandó la campaña; la respuesta sale de su ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + '">' + esc(x.dueno) + '</span>' +
-      (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + '</div></div></div>';
+      (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + etqsDemas(p, x.id) + '</div></div></div>';
   }
   // El historial que guardo el bot viene como texto: «[2026-11-04] PROSPECTO: …» y «[2026-11-04] GR (Migue, correo): …».
   function burbujasHistorial(h){
@@ -823,67 +1072,29 @@
   }
   function abrirOtro(id){
     var x = otro(id); if (!x) return;
-    sel = id; $('app').classList.add('abierto'); pintarLista();
-    var f = x.ult, op = x.canal === 'correo' ? 'Respuestas correo' : 'LinkedIn';
+    sel = x.id; $('app').classList.add('abierto'); pintarLista(); x = otro(sel);
+    var p = personaDe(sel), f = x.ult, op = x.canal === 'correo' ? 'Respuestas correo' : 'LinkedIn';
     var origen = [f.secuencia ? 'Campaña: ' + f.secuencia : '', senalValida(f) ? 'Señal: ' + senalValida(f) : ''].filter(Boolean).join(' · ');
-    var html = '<div class="chatcab"><div class="quien"><span class="n"><button class="btn sec volver" id="volver">←</button>' + esc(x.nombre) + '</span>' +
+    var html = '<div class="chatcab"><div class="quien"><span class="n"><button class="btn sec volver" id="volver" aria-label="Volver a la lista">←</button>' + esc(x.nombre) + '</span>' +
       '<span class="m">' + esc([x.puesto, x.empresa, f.pais].filter(Boolean).join(' · ')) + '</span>' +
-      '<span class="m">Canal de la conversación: <b>' + NOMBRE_CANAL[x.canal] + '</b> · Canal de origen: <b>' + (x.canal === 'correo' ? 'Correo (secuencia o señal de DUO)' : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +
+      '<span class="m">Canal de origen: <b>' + (x.canal === 'correo' ? 'Correo (secuencia o señal de DUO)' : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +
       (origen ? '<span class="m">' + esc(origen) + '</span>' : '') + '</div><div class="acciones">' +
-      (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde se aprueba, edita o se marca No contestar">Ir a aprobar</button>' : '') + '</div></div>';
-    html += x.fuera ? '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. Esta conversación no entró a la pestaña ' + op + '; se contesta desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + esc(x.dueno) + ' o en Amplemarket.</div>'
-      : '<div class="aviso" style="font-size:12px;color:var(--tenue)">Solo lectura. La respuesta se aprueba en la pestaña ' + op + ' y sale ' + (x.canal === 'correo' ? 'del correo' : 'del LinkedIn') + ' de ' + esc(x.dueno) + '.</div>';
-    html += '<div id="porqueOtro" style="flex:0 0 auto"></div>';
-    html += '<div class="aviso" id="hiloEstado" role="status" style="font-size:12px;color:var(--tenue)">Trayendo el hilo completo…</div>';
-    html += '<div class="msgs" id="msgs"><div class="vacio">Cargando la conversación…</div></div>';
-    $('chat').innerHTML = html; ponerPorqueOtro(null);
+      (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde se aprueba, edita o se marca No contestar">Ir a aprobar</button>' : '') + '</div></div>' + marcoRedes(sel);
+    html += '<div class="aviso hestado">' + (x.fuera ? 'Solo lectura. Esta conversación no entró a la pestaña ' + op + '; se contesta desde el ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + ' de ' + esc(x.dueno) + ' o en Amplemarket.'
+      : 'Solo lectura. La respuesta se aprueba en la pestaña ' + op + ' y sale ' + (x.canal === 'correo' ? 'del correo' : 'del LinkedIn') + ' de ' + esc(x.dueno) + '.') + '</div>';
+    html += '<div id="porqueOtro" style="flex:0 0 auto"></div><div class="msgs" id="msgs">' + cuerpoChat() + '</div>';
+    guardarBorrador(); chatDe = ''; $('chat').innerHTML = html; ponerPorqueOtro(p ? msPorque(p, x) : null);
+    $('msgs').scrollTop = $('msgs').scrollHeight;
     $('volver').onclick = function(){ sel = null; $('app').classList.remove('abierto'); pintarLista(); };
     if ($('irAprobar')) $('irAprobar').onclick = function(){ document.querySelector('#tabs [data-t="' + (x.canal === 'correo' ? 'rc' : 'li') + '"]').click(); };
-    var ver = ++verHilo, vigente = function(){ return sel === id && ver === verHilo; }, enVivo = false;
-    var pintar = function(out){
-      if (x.pendiente) out += '<div class="aviso" style="margin:8px 0">Hay un borrador esperando aprobación: «' + esc(String(f.borrador || '').slice(0, 220)) + (String(f.borrador || '').length > 220 ? '…' : '') + '»</div>';
-      $('msgs').innerHTML = out || '<div class="vacio">Sin historial guardado.</div>';
-      $('msgs').scrollTop = $('msgs').scrollHeight;
-    };
-    // La copia guardada: sale primero para no esperar y es el respaldo si Amplemarket no contesta. Los toques automáticos y los
-    // permisos de referidos se guardan sin historial: se toma el de la última respuesta que sí lo tiene.
-    var conHist = x.filas.filter(function(r){ return !/-toque\d|permiso-referidos/.test(r.evento_id); }).sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); })[0] || f;
-    var copia = x.fuera ? Promise.resolve('') : postLi({ canal: x.canal, id: conHist.evento_id }).then(function(j){
-      var out = '', ultimoDia = '';
-      burbujasHistorial((j.fila || {}).historial).forEach(function(b){
-        if (b.dia !== ultimoDia) { ultimoDia = b.dia; out += '<div class="dia">' + esc(b.dia) + '</div>'; }
-        out += '<div class="m ' + (b.cliente ? 'cliente' : 'persona') + '">' + (b.autor ? '<div class="autor">' + esc(b.autor) + '</div>' : '') + '<div style="white-space:pre-wrap">' + enlazar(b.texto) + '</div></div>';
-      });
-      x.filas.slice().sort(function(a, b){ return String(a.enviado_ts || '').localeCompare(String(b.enviado_ts || '')); }).forEach(function(r){
-        // Solo las enviadas despues de esa respuesta: las anteriores ya vienen en su historial.
-        if (!/enviad/.test(r.estado) || !r.enviado_ts || String(r.enviado_ts) < String(conHist.recibido_ts || '')) return;
-        out += '<div class="dia">' + esc(String(r.enviado_ts).slice(0, 10)) + '</div><div class="m persona"><div class="autor">Equipo · ' + esc(r.dueno) + ' · respuesta aprobada por ' + esc(r.revisado_por || '') + '</div><div style="white-space:pre-wrap">' + enlazar(r.texto_final || r.borrador) + '</div></div>';
-      });
-      return out;
-    });
-    copia.then(function(out){ if (vigente() && !enVivo && !x.fuera) pintar(out); })
-      .catch(function(e){ if (vigente() && !enVivo) $('msgs').innerHTML = '<div class="vacio">No se pudo cargar el historial: ' + esc(e.message) + '</div>'; });
-    var ids = x.filas.slice().sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); }).map(function(r){ return String(r.thread_id || ''); }).concat(x.hilosExtra || [])
-      .filter(function(t, i, l){ return t && l.indexOf(t) === i; }).slice(0, 5);
-    var fallo = function(texto, reintentar){
-      if (!vigente()) return;
-      $('hiloEstado').innerHTML = '<b>' + esc(texto) + '</b> ' + (x.fuera ? '' : 'Ves la última copia guardada; puede faltar lo que se escribió a mano.') + (reintentar ? ' <button class="btn sec" id="hiloOtra" type="button">Reintentar</button>' : '');
-      if (x.fuera) $('msgs').innerHTML = '<div class="vacio">Sin copia guardada de esta conversación.</div>';
-      if ($('hiloOtra')) $('hiloOtra').onclick = function(){ abrirOtro(id); };
-    };
-    if (!K) return fallo('Para traer el hilo completo falta la clave del portal.', false);
-    if (!ids.length) return fallo('Esta respuesta no quedó ligada a su hilo de Amplemarket.', false);
-    postHilo({ accion: 'hilo', canal: x.canal, thread_ids: ids }, 45000).then(function(j){
-      if (!vigente()) return;
-      if (!j || !j.ok || !j.completo) return fallo('No se pudo traer el hilo completo de Amplemarket.', true);
-      enVivo = true;
-      pintar(burbujasHilo(x, j.mensajes));
-      ponerPorqueOtro(j.mensajes.map(function(m){ return { ts: segs(m.fecha), cliente: m.cliente, texto: m.texto, estado: '' }; }));
-      $('hiloEstado').textContent = 'Conversación completa · ' + j.mensajes.length + (j.mensajes.length === 1 ? ' mensaje' : ' mensajes') + ' · leída a las ' + hora(Date.now() / 1000);
-    }).catch(function(){ fallo('No se pudo traer el hilo completo de Amplemarket.', true); });
+    $('msgs').onclick = function(e){ var b = e.target.closest('.corregir'), id = b && b.getAttribute('data-id'); if (b) datos.convs.some(function(cv){ var m = cv.msgs.find(function(y){ return y.id === id; }); if (m) corregir(cv, m); return !!m; }); };
+    if (p) { traerHilos(p); refrescarChat(); }
+    if (vista === 'crono') leidasCrono();
   }
-  var verHilo = 0;
   function huellaMsj(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 40); }
+  function burbujaHilo(m, autor, red){
+    return '<div class="m ' + (m.cliente ? 'cliente' : 'persona') + '">' + (autor || red ? '<div class="autor">' + red + esc(autor) + '</div>' : '') + '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + enlazar(m.texto) + '</div><div class="pie"><span>' + hora(segs(m.fecha)) + '</span></div></div>';
+  }
   function burbujasHilo(x, ms){
     var out = '', ultimoDia = '', deQuien = {};
     ms.forEach(function(m){ if (m.cliente) deQuien[m.de] = 1; });
@@ -891,10 +1102,13 @@
     ms.forEach(function(m){
       var ts = (Date.parse(m.fecha) || 0) / 1000, d = nombreDia(ts), autor = m.cliente ? (varios ? m.de : '') : 'Equipo · ' + m.de;
       if (d !== ultimoDia) { ultimoDia = d; out += '<div class="dia">' + esc(d) + '</div>'; }
-      out += '<div class="m ' + (m.cliente ? 'cliente' : 'persona') + '">' + (autor ? '<div class="autor">' + esc(autor) + '</div>' : '') + '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + enlazar(m.texto) + '</div><div class="pie"><span>' + hora(ts) + '</span></div></div>';
+      out += burbujaHilo(m, autor, '');
     });
-    // Aprobadas que LinkedIn todavía no confirma: aún no están en el hilo.
-    var ya = ms.filter(function(m){ return !m.cliente; }).map(function(m){ return huellaMsj(m.texto); });
+    return out + enColaDe(x, ms);
+  }
+  // Aprobadas que LinkedIn todavía no confirma: aún no están en el hilo.
+  function enColaDe(x, ms){
+    var out = '', ya = ms.filter(function(m){ return !m.cliente; }).map(function(m){ return huellaMsj(m.texto); });
     x.filas.forEach(function(r){
       var t = r.texto_final || r.borrador, h = huellaMsj(t);
       if (r.entrega !== 'en_cola' || !/enviad/.test(r.estado) || !h || ya.some(function(y){ return y && (y.indexOf(h) === 0 || h.indexOf(y) === 0); })) return;
@@ -962,15 +1176,14 @@
     if (k === 'firma') return !!op && op.o.remitente === v;
     return true;
   }
-  function pasa(c, salvo){ return Object.keys(F).every(function(k){ return k === salvo || pasaFila(c, k, F[k]); }); }
   function pintarFiltros(){
-    var base = datos.convs || [], filas = filasFiltro();
+    var filas = filasFiltro();
     $('filtros').innerHTML = filas.filter(function(f){ return f.ops.length; }).map(function(f){
-      var resto = base.filter(function(c){ return pasa(c, f.k); }), restoO = otros.filter(function(x){ return pasaOtro(x, f.k); });
+      var resto = personas.filter(function(p){ return pasaP(p, f.k); });
       return '<div class="cf-fila"><span class="fnom">' + esc(f.t) + ' <button class="ayuda' + (ayudaAbierta[f.k] ? ' on' : '') + '" data-ayuda="' + f.k + '" aria-label="Qué significa">i</button></span>' +
         (ayudaAbierta[f.k] ? '<div class="cf-ayuda">' + esc(f.ayuda) + '<br>' + f.ops.map(function(o){ return '<b>' + esc(o[1]) + ':</b> ' + esc(o[2]); }).join('<br>') + '</div>' : '') +
         '<div class="filtros">' + f.ops.map(function(o){
-          var n = (f.k === 'canal' && o[0] !== 'whatsapp' ? 0 : resto.filter(function(c){ return pasaFila(c, f.k, o[0]); }).length) + (o[0] === 'whatsapp' ? 0 : restoO.filter(function(x){ return pasaOtroFila(x, f.k, o[0]); }).length);
+          var n = resto.filter(function(p){ return pasaFilaP(p, f.k, o[0]); }).length;
           var on = F[f.k] === o[0];
           return '<button data-k="' + f.k + '" data-v="' + esc(o[0]) + '" data-tip="' + esc(o[2]) + '" class="' + (on ? 'on' : '') + (n ? '' : ' cero') + '">' + esc(o[1]) + ' (' + n + ')</button>';
         }).join('') + '</div></div>';
@@ -1045,41 +1258,37 @@
   function horasVentana(c){ var v = ventana(c); return v.abierta ? Math.max(1, Math.round((v.fin - Date.now()/1000) / 3600)) : 0; }
 
   function pintarLista(){
-    pintarFiltros();
+    agrupar(); pintarFiltros();
     var q = $('buscar').value.trim().toLowerCase();
-    var ls = datos.convs.filter(function(c){
-      if (!pasa(c)) return false;
-      if (!q) return true;
-      var opq = oporDe(c);
-      var txt = (c.nombre + ' ' + c.wa_id + ' ' + (opq ? opq.o.nombre + ' ' + (opq.o.campana || '') : '') + ' ' + c.msgs.map(function(m){ return m.texto; }).join(' ')).toLowerCase();
-      return txt.indexOf(q) >= 0;
-    });
-    var ots = otrosVisibles(q);
-    if (!ls.length && !ots.length) { $('items').innerHTML = avisoWa() + '<div class="vacio">' + (datos.convs.length || otros.length ? 'Nada coincide con el filtro.' : 'Todavía no hay conversaciones. Cuando alguien escriba al número aparecerá aquí.') + '</div>'; return; }
-    if (F.ventana === 'libre') ls.sort(function(a, b){ return ventana(a).fin - ventana(b).fin; });
-    var filasWa = ls.map(function(c){ return { ts: c.ultimo_ts || 0, c: c }; });
-    var todas = F.ventana === 'libre' ? filasWa : filasWa.concat(ots.map(function(x){ return { ts: x.ts, x: x }; })).sort(function(a, b){ return b.ts - a.ts; });
-    $('items').innerHTML = avisoWa() + todas.map(function(it){
-      if (it.x) return itemOtro(it.x);
-      var c = it.c;
+    var ps = personas.filter(function(p){ return pasaP(p) && (!q || textoP(p).indexOf(q) >= 0); });
+    if (!ps.length) $('items').innerHTML = avisoWa() + '<div class="vacio">' + (personas.length ? 'Nada coincide con el filtro.' : 'Todavía no hay conversaciones. Cuando alguien escriba al número aparecerá aquí.') + '</div>';
+    else {
+      var finP = function(p){ return Math.min.apply(null, p.partes.filter(function(x){ return x.c && ventana(x.c).abierta; }).map(function(x){ return ventana(x.c).fin; })); };
+      ps.sort(F.ventana === 'libre' ? function(a, b){ return finP(a) - finP(b); } : function(a, b){ return b.ts - a.ts; });
+      $('items').innerHTML = avisoWa() + ps.map(function(p){ var m = principal(p); return m.x ? itemOtro(m.x, p) : itemWa(m.c, p); }).join('');
+    }
+    // Si la persona abierta cambió (llegó HubSpot u otra red), se ponen al día sus botones y se buscan sus hilos.
+    var ab = sel && personaDe(sel); if (ab && $('redes')) { $('redes').innerHTML = barraRedes(ab); traerHilos(ab); }
+  }
+  function itemWa(c, p){
       var ult = c.msgs.filter(function(m){ return m.dir !== 'nota'; }).slice(-1)[0];
       var v = ventana(c), pi = plantillaInfo(c), lin = lineaDe(c), op = oporDe(c);
       var ini = (c.nombre || '#').trim().charAt(0).toUpperCase();
-      return '<div class="item' + (c.wa_id === sel ? ' sel' : '') + '" data-w="' + esc(c.wa_id) + '">' +
+      return '<div class="item' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" data-p="' + esc(p.id) + '">' +
         '<div class="ava">' + esc(ini) + '</div><div class="cuerpo">' +
-        '<div class="arriba"><span class="nom">' + esc(c.nombre || tel(c.wa_id)) + '</span><span class="hora">' + cuando(c.ultimo_ts) + '</span></div>' +
+        '<div class="arriba"><span class="nom">' + esc(c.nombre || tel(c.wa_id)) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
         (c.nombre ? '<span class="tel">' + esc(tel(c.wa_id)) + '</span>' : '') +
         '<div class="prev">' + esc(ult ? ((ult.dir === 'saliente' ? (ult.autor === 'bot' ? 'Bot: ' : 'Tú: ') : '') + (ult.texto || '(' + ult.tipo + ')')) : '') + '</div>' +
-        '<div class="etqs">' + etqAtencion(c) + (op ? etqsFunnel(op.o) : '') + etqCita(correosConv(c)) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
+        '<div class="etqs">' + etqAtencion(c) + (op ? etqsFunnel(op.o) : '') + etqCita(correosP(p)) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
         '<span class="etq ' + (v.abierta ? 'abierta' : 'cerrada') + '" data-tip="' + (v.abierta ? 'Escribió en las últimas 24 h: le puedes mandar cualquier texto' : 'WhatsApp solo deja mandarle una plantilla aprobada') + '">' + (v.abierta ? 'Ventana abierta · quedan ' + horasVentana(c) + ' h' : 'Solo plantilla') + '</span>' +
         (lin.codigo ? '<span class="etq producto">' + esc(lin.nombre) + '</span>' : '') +
         (op && toqueVigente(op.o) ? '<span class="etq toque' + (/^(activo|respondio|correo_activo|linkedin_activo|correo_respondio|referido)$/.test(op.o.o3.estado) ? '' : ' mal') + '">' + esc(textoToque(op.o.o3)) + '</span>' : '') +
         (pi ? '<span class="etq ' + (pi.respondio ? 'respondio' : 'sinresp') + '">' + (pi.respondio ? 'Respondió' : 'Sin respuesta') + '</span>' : '') +
         (c.origen && c.origen.indexOf('anuncio') === 0 ? '<span class="etq anuncio">Anuncio</span>' : '') +
         (variosNumeros() ? '<span class="etq">' + esc(nombreNumero(c.phone_id)) + '</span>' : '') +
+        (p.partes.length > 1 ? '<span class="etq canal-whatsapp">WhatsApp</span>' : '') + etqsDemas(p, c.wa_id) +
         (c.sin_leer ? '<span class="contador">' + c.sin_leer + '</span>' : '') + '</div>' +
         '</div></div>';
-    }).join('');
   }
 
   function check(m){
@@ -1290,6 +1499,9 @@
       f.secuencia = d.encontrado ? d : { mensaje: d.mensaje || 'No está en la cuenta de Amplemarket de GR.' }; pintarFicha();
     }).catch(function(){ if (fichaDatos === f) { f.secuencia = { mensaje: 'No se pudo leer la secuencia.' }; pintarFicha(); } });
   }
+  // Lo que se está escribiendo se guarda por conversación: no se pierde al cambiar de red ni se pasa a otra persona.
+  var borradores = {}, chatDe = '';
+  function guardarBorrador(){ if (chatDe && $('texto')) borradores[chatDe] = { texto: $('texto').value, nota: $('comoNota').checked }; }
   function pintarChat(bajar){
     if (otro(sel)) return;
     var c = conv(sel); if (!c) return;
@@ -1297,39 +1509,29 @@
     var opCh = oporDe(c), canalOrigen = opCh && opCh.o.canal ? (CANAL[opCh.o.canal] || opCh.o.canal) : '';
     var v = ventana(c);
     var ms = $('msgs'); var alFinal = ms ? (ms.scrollHeight - ms.scrollTop - ms.clientHeight < 60) : true;
-    var borrador = $('texto') ? $('texto').value : '';
-    var esNota = $('comoNota') ? $('comoNota').checked : false;
+    guardarBorrador();
+    var bor = borradores[c.wa_id] || {}, borrador = bor.texto || '', esNota = !!bor.nota;
     var html = '<div class="chatcab"><div class="quien"><span class="n"><button class="btn sec volver" id="volver">←</button>' + esc(c.nombre || tel(c.wa_id)) +
       ' <button class="lapiz" id="renombrar" title="Cambiar nombre">✎</button></span>' +
       '<span class="m">' + esc(tel(c.wa_id)) + (variosNumeros() ? ' · por ' + esc(nombreNumero(c.phone_id)) : '') + (c.origen ? ' · ' + esc(c.origen) : '') + '</span><span class="m">Canal de la conversación: <b>WhatsApp</b>' + (canalOrigen ? ' · Canal de origen: <b>' + esc(canalOrigen) + '</b>' : '') + '</span></div><div class="acciones">' +
       (c.modo === 'bot' ? '<button class="btn tomar" id="tomar" data-tip="Tomas la conversación: el bot deja de contestar y le escribes tú">Me encargo yo</button>' : '<button class="btn sec" id="devolver" data-tip="El bot vuelve a contestar esta conversación">Devolver al bot</button>') +
-      '</div></div>' + fichaOportunidad(c) + (opCh ? bloquePerdida(opCh.o, msWa(c)) : '');
+      '</div></div>' + marcoRedes(c.wa_id) + fichaOportunidad(c) + (opCh ? bloquePerdida(opCh.o, msWa(c)) : '');
     html += c.modo === 'persona'
       ? '<div class="aviso persona">Una persona atiende esta conversación. El bot no contesta hasta que la devuelvas.</div>'
       : '<div class="aviso bot">El bot contesta esta conversación. Si escribes desde aquí, pasa a tu cargo.</div>';
     if (!v.abierta) html += '<div class="aviso cerrada">' + (c.msgs.some(function(m){ return m.dir === 'entrante'; }) ? 'Pasaron más de 24 h desde el último mensaje del cliente.' : 'El contacto todavía no ha escrito.') + ' WhatsApp solo deja escribirle con una plantilla aprobada.</div>';
     else html += '<div class="aviso" style="font-size:12px;color:var(--tenue)">Puedes escribir texto libre hasta ' + nombreDia(v.fin).toLowerCase() + ' a las ' + hora(v.fin) + '.</div>';
-    html += '<div class="msgs" id="msgs">';
-    var ultimoDia = '';
-    c.msgs.forEach(function(m){
-      var d = diaClave(m.ts); if (d !== ultimoDia) { ultimoDia = d; html += '<div class="dia">' + nombreDia(m.ts) + '</div>'; }
-      var cls = m.dir === 'nota' ? 'nota' : (m.dir === 'entrante' ? 'cliente' : (m.autor === 'bot' ? 'bot' : 'persona'));
-      if ((m.estado || '').indexOf('fallido') === 0) cls += ' fallo';
-      var desdeHs = (m.estado || '').indexOf('Hootsuite') >= 0;
-      var autor = m.dir === 'nota' ? 'Nota interna' : (m.dir === 'saliente' ? (m.autor === 'bot' ? (desdeHs ? 'Agente virtual de Hootsuite' : 'Bot') : (m.tipo === 'plantilla' ? 'Plantilla' : (desdeHs ? 'Equipo · desde Hootsuite' : 'Equipo'))) : '');
-      html += '<div class="m ' + cls + '">' + (autor ? '<div class="autor">' + autor + '</div>' : '') + cuerpoMsg(m) +
-        '<div class="pie">' + (m.dir === 'saliente' ? '<button class="enlace corregir" data-id="' + esc(m.id) + '" title="Decir qué estuvo mal y cómo lo dirías tú (llega a Mejoras)">Corregir</button>' : '') + ((m.estado || '').indexOf('fallido') === 0 ? '<span>' + esc(m.estado.replace('fallido: ', '')) + '</span>' : '') + '<span>' + hora(m.ts) + '</span>' + check(m) + '</div></div>';
-    });
+    html += '<div class="msgs" id="msgs">' + cuerpoChat();
     html += '</div><div class="caja"><div class="opciones"><label><input type="checkbox" id="comoNota"> Nota interna (el cliente no la ve)</label>' +
       '<button class="enlace" id="abrirPlantilla">Enviar plantilla</button></div>' +
       '<div class="adjunto" id="adjunto" hidden><span id="adjNombre"></span><button id="quitarAdj" type="button">Quitar</button></div>' +
       '<div class="emojis" id="emojis" hidden>' + EMOJIS.map(function(x){ return '<button type="button" data-e="' + x + '">' + x + '</button>'; }).join('') + '</div>' +
       '<div class="fila"><button class="clip" id="clip" type="button" title="Adjuntar archivo" aria-label="Adjuntar archivo">📎</button><button class="clip" id="abrirEmojis" type="button" title="Emojis" aria-label="Emojis">😊</button><input type="file" id="archivo" hidden accept="image/jpeg,image/png,application/pdf,video/mp4,audio/*,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"><textarea id="texto" rows="1" placeholder="Escribe un mensaje"></textarea><button class="btn" id="enviar">Enviar</button></div></div>';
-    $('chat').innerHTML = html;
+    $('chat').innerHTML = html; chatDe = c.wa_id;
     $('texto').value = borrador; $('comoNota').checked = esNota; ajustarCaja();
     ms = $('msgs'); if (bajar || alFinal) ms.scrollTop = ms.scrollHeight;
     $('volver').onclick = function(){ sel = null; $('app').classList.remove('abierto'); pintarLista(); };
-    $('msgs').onclick = function(e){ var b = e.target.closest('.corregir'); if (!b) return; var m = c.msgs.find(function(x){ return x.id === b.getAttribute('data-id'); }); if (m) corregir(c, m); };
+    $('msgs').onclick = function(e){ var b = e.target.closest('.corregir'); if (!b) return; var id = b.getAttribute('data-id'); datos.convs.some(function(cv){ var m = cv.msgs.find(function(x){ return x.id === id; }); if (m) corregir(cv, m); return !!m; }); };
     $('renombrar').onclick = renombrar;
     if ($('tomar')) $('tomar').onclick = function(){ cambiarModo('persona'); };
     if ($('devolver')) $('devolver').onclick = function(){ cambiarModo('bot'); };
@@ -1388,8 +1590,13 @@
     if (sel !== w) pendiente = null;
     sel = w; $('app').classList.add('abierto');
     pintarLista(); pintarChat(true);
-    var c = conv(w);
+    traerHilos(personaDe(w)); refrescarChat();
+    marcarLeida(conv(w));
+    if (vista === 'crono') leidasCrono();
+  }
+  function marcarLeida(c){
     if (c && c.sin_leer) {
+      var w = c.wa_id;
       var ultEnt = c.msgs.filter(function(m){ return m.dir === 'entrante'; }).slice(-1)[0];
       c.sin_leer = 0; pintarLista();
       api('conv', { wa_id: w, cambios: { visto_ts: Math.floor(Date.now()/1000) } }).catch(function(){});
@@ -1972,7 +2179,7 @@
       tip.style.left = x + 'px'; tip.style.top = y + 'px';
     });
   })();
-  $('items').onclick = function(e){ var it = e.target.closest('.item'); if (!it) return; if (it.getAttribute('data-o')) abrirOtro(it.getAttribute('data-o')); else abrir(it.getAttribute('data-w')); };
+  $('items').onclick = function(e){ var it = e.target.closest('.item'), p = it && personaDe(it.getAttribute('data-p')); if (!p) return; tocado = false; irA(principal(p).id, 'red'); };
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') cerrar(); });
 
   if (enN8n && K) {
