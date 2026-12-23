@@ -27,3 +27,16 @@ for (const p of paginas) {
 }
 if (malas.length) { console.log('Candado de JavaScript: estas paginas tienen errores de sintaxis y no funcionarian:\n' + malas.join('\n')); process.exit(1); }
 console.log('Candado de JavaScript: ' + paginas.length + ' paginas sin errores de sintaxis.');
+
+// Candado de relojes (23-dic-2026, Manuel): el portal y el tablero de Great Revenue solo se actualizan con el boton Actualizar.
+// Permitido: kbEspera, que tras tocar «Preparar» pregunta si el documento ya esta listo, con limite de intentos.
+const PORTAL = ['whatsapp.html', 'linkedin.html', 'index.html', 'midia.js'];
+const RELOJ = [/setInterval\s*\(/, /http-equiv=["']?refresh/i, /visibilitychange/, /addEventListener\(\s*["'](focus|online|pageshow)["']/, /window\.on(focus|online|pageshow)\s*=/, /new\s+(EventSource|WebSocket)\b/,
+  /setTimeout\(\s*(function\s*\(\)\s*\{\s*|\(\)\s*=>\s*\{?\s*)?(cargar|cargarOtros|cargarOpor|cargarRecientes|actualizar|loadData|revisar)\b/];
+const relojes = [];
+for (const f of PORTAL) fs.readFileSync(path.join(raiz, f), 'utf8').split('\n').forEach((l, i) => {
+  if (/^\s*(\/\/|\*)/.test(l) || /kbEspera = setInterval\(/.test(l)) return;
+  if (RELOJ.some(r => r.test(l))) relojes.push(f + ':' + (i + 1) + ': ' + l.trim().slice(0, 120));
+});
+if (relojes.length) { console.log('Candado de relojes: el portal solo se actualiza con el boton Actualizar. Quita esto:\n' + relojes.join('\n')); process.exit(1); }
+console.log('Candado de relojes: el portal y el tablero no se actualizan solos.');

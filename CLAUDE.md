@@ -36,3 +36,16 @@ lista los commits de la semana de este repositorio, hechos desde cualquier cuent
 - No hace falta aviso para documentos, notas, pruebas que se borran ni cambios de datos.
 - 3 o más cambios por decidir, o uno que toca a una persona, una compañía o un texto que ve el cliente: revisión con casillas
   (`~/.claude/reglas/propuestas_de_cambio_vB.md`, formato oficial GR_Formato_Revision_con_Casillas_vB).
+
+## Regla permanente del portal (Manuel, 23-dic-2026)
+
+Aplica siempre, a todo cambio del portal de WhatsApp, LinkedIn y correo y del tablero de Great Revenue:
+
+- **Nada se actualiza solo.** Los datos se leen una vez al abrir y después solo cuando alguien toca «Actualizar». Prohibido: relojes
+  (`setInterval`, `setTimeout` que se repite), recarga de la página y lecturas al volver a la pestaña o recuperar la conexión.
+- Abrir una conversación o hacer una acción puede leer lo que esa acción necesita, una sola vez.
+- Única excepción: tras tocar «Preparar» un documento, se pregunta si ya está listo, con límite de intentos. No refresca el portal.
+- **Consumo:** resolver con reglas fijas antes que con IA; no repetir lecturas; sin créditos de Amplemarket.
+- **Experiencia del cliente:** probar en computadora y teléfono; avisar qué pasa al cargar, fallar o quedar vacío; no perder lo escrito;
+  nunca enviar dos veces.
+- Antes de publicar: `node scripts/candado_menus.js` y `node scripts/candado_js.js` (el segundo bloquea los relojes).
