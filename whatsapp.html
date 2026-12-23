@@ -135,6 +135,9 @@
   .filtros button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:12px;padding:1px 8px;font-size:11.5px;line-height:1.5;cursor:pointer}
   .filtros button.on{background:#fff;color:var(--marca);border-color:#fff}
   .filtros button.cero{opacity:.45}
+  /* Los totales (Prospección, Ventas, Se le mandó) traen sus partes dentro: no se suman aparte (23-dic-2026, Manuel). */
+  .fgrupo{flex:1 1 100%;display:flex;flex-direction:column;gap:3px} .fgrupo .fpartes{display:flex;gap:4px;flex-wrap:wrap;margin-left:8px;padding-left:8px;border-left:2px solid rgba(255,255,255,.35)}
+  .fgrupo>button{align-self:flex-start;font-weight:700} .cf-fila .fsuma{margin-left:auto;font-variant-numeric:tabular-nums}
   .fpanel.cerrado .cf-fila{display:none}
   /* Scroll propio del panel de filtros (5 nov 2026): con muchos filtros no se veian los de abajo sin bajar el zoom. */
   #filtros{max-height:52vh;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
@@ -327,7 +330,7 @@
   var EMOJIS = ['😊','😀','😉','🙂','😅','🤔','👍','👏','🙌','🙏','🤝','👋','💪','🎉','✅','❌','⭐','🔥','💡','📌','📎','📅','⏰','📞','📧','💬','📊','📈','🚀','🎯','💼','🏢'];
   var sel = null, filtro = 'todas', plantillas = {}, ocupado = false, actualizando = false;
   var conf = null, confTipo = '';
-  var F = { atiende: 'todas', ventana: '', linea: '', etapa: '', senal: '', origen: '', canal: '', toque: '', resultado: '', plantilla: '', firma: '' }, ayudaAbierta = {};
+  var F = { atiende: '', falta: '', ventana: '', linea: '', etapa: '', senal: '', cita: '', origen: '', canal: '', toque: '', resultado: '', plantilla: '', firma: '' }, ayudaAbierta = {};
   var opor = null, oporF = { fase: '', linea: '', persona: '', wa: '', pend: false, sem: '', origen: '', senal: '', monto: '', cierre: '', nuevas: '', tipo: '', q: '' };
   var $ = function(id){ return document.getElementById(id); };
 
@@ -607,22 +610,6 @@
   // El codigo de la linea en HubSpot o en el bot, en mayusculas como el catalogo (GENIA = GenIA).
   function codLinea(x){ return String(x || '').toUpperCase(); }
   function pintarSelects(){ pintarLista(); }
-  // De donde llego la conversacion: la senal de su oportunidad en HubSpot (como el tablero) o, sin oportunidad, si llego
-  // por un anuncio o escribio directo.
-  // Senal (como el tablero: Open+3 o Reply con su tipo de Amplemarket), origen (camino de llegada) y canal de la respuesta.
-  function senalConv(c){ var op = oporDe(c); if (!op) return ''; var o = op.o; return o.tipo_senal === 'open3' || o.senal === 'Open+3' ? 'open3' : (o.tipo_senal === 'reply' || o.senal === 'Reply' ? 'reply' : ''); }
-  function origenConv(c){
-    var op = oporDe(c);
-    // El catalogo dice a que origen de conversacion corresponde cada camino de la oportunidad (origenes[].origenConversacion).
-    if (op) { var o = (CAT.origenes || []).filter(function(x){ return x.id === op.o.camino; })[0]; return (o && o.origenConversacion) || 'otra'; }
-    return c.origen && c.origen.indexOf('anuncio') === 0 ? 'anuncio' : 'directo';
-  }
-  // Canal real de la conversacion (correccion de Mike, 3 nov): el canal por el que de verdad se le escribio o escribio,
-  // no el campo Canal de la oportunidad (gr_canal_respuesta, que dice por donde contesto a la secuencia original) ni que
-  // tenga correo en HubSpot. Todo lo que hay en este portal son mensajes de WhatsApp (enviados o recibidos), asi que una
-  // conversacion con al menos un mensaje es WhatsApp. Correo, LinkedIn y Llamada solo cuentan cuando haya mensajes
-  // registrados de ese canal; hoy el portal no tiene ninguno, por eso marcan 0.
-  function canalConv(c){ return (c.msgs || []).some(function(m){ return m.dir === 'saliente' || m.dir === 'entrante'; }) ? 'whatsapp' : ''; }
   // LinkedIn y correo en Conversaciones (5 nov 2026, revision del 4 nov): las respuestas que se atienden con aprobacion en
   // las pestañas LinkedIn y Respuestas correo tambien se ven aqui como chat (solo lectura) con todo el historial. Salen de
   // gr-li-lista (una por persona y canal, la mas reciente); el historial se pide al abrir el chat. Para aprobar, «Ir a aprobar».
@@ -824,13 +811,52 @@
       var op = oporDe(q.c); return q.c.nombre + ' ' + q.c.wa_id + ' ' + (op ? op.o.nombre + ' ' + (op.o.campana || '') : '') + ' ' + q.c.msgs.map(function(m){ return m.texto; }).join(' ');
     }).join(' ').toLowerCase();
   }
-  // Los filtros cuentan personas: basta con que una de sus redes cumpla. Lo que depende de la oportunidad se mira en las partes
-  // que sí la tienen, para que nadie salga «Sin oportunidad» solo porque una de sus redes no quedó ligada.
-  var DE_OPOR = { linea: 1, etapa: 1, senal: 1, origen: 1, firma: 1 };
+  // Los filtros cuadran (23-dic-2026, Manuel): en cada filtro la persona cae en UNA sola opción, así las opciones de cualquier
+  // fila suman lo mismo. Etapa, señal, origen, producto, toque y quién envió salen de una sola oportunidad por persona: la
+  // abierta y, si tiene varias, la de la red con el último contacto. Quien no encaja en ninguna opción cuenta en «Otra» (_otra).
+  var OPCIONES = {}, HIJAS = {};
+  function opP(p){
+    if (p.op !== undefined) return p.op;
+    var ls = porContacto(p).map(function(q){ var op = q.c ? oporDe(q.c) : oporOtro(q.x); return op && { o: op.o, q: q }; }).filter(Boolean);
+    return (p.op = ls.filter(function(y){ return y.o.etapa.fase !== 'perdida'; })[0] || ls[0] || null);
+  }
+  function claseP(p, k){ var m = p.cl || (p.cl = {}); return m[k] === undefined ? (m[k] = String(clasificar(p, k) || 'sin')) : m[k]; }
+  function clasificar(p, k){
+    var was = p.partes.filter(function(q){ return q.c; }).map(function(q){ return q.c; }), op = opP(p), o = op && op.o, ls, v;
+    if (k === 'atiende') return !was.length ? 'equipo' : was.some(function(c){ return c.modo === 'persona'; }) ? 'persona' : 'bot';
+    if (k === 'falta') return p.partes.some(function(q){ return q.c ? porAtender(q.c) : q.x.pendiente; }) ? 'atender' : was.some(function(c){ return c.sin_leer; }) ? 'sinleer' : 'aldia';
+    if (k === 'ventana') return !was.length ? 'sin' : was.some(function(c){ return ventana(c).abierta; }) ? 'libre' : 'plantilla';
+    if (k === 'plantilla') { v = was.map(plantillaInfo).filter(Boolean); return !v.length ? 'sin' : v.some(function(i){ return i.respondio; }) ? 'contesto' : 'nocontesto'; }
+    if (k === 'canal') return principal(p).canal;
+    if (k === 'cita') return tieneCita(correosP(p)) ? 'con' : 'sin';
+    if (k === 'etapa') return o && o.etapa.id;
+    if (k === 'toque') return o && o.o3 ? (Number(o.o3.toque) > 0 ? o.o3.toque : 'otro_canal') : 'sin';
+    if (k === 'resultado') return o && o.o3 ? resultadoToque(o.o3.estado) : 'sin';
+    ls = porContacto(p); var x = ls.filter(function(q){ return q.x; }).map(function(q){ return q.x; })[0];
+    if (k === 'linea') { if (o) return lineaOficial(o.linea && o.linea.codigo) || 'SIN'; ls.some(function(q){ return (v = q.c ? lineaOficial(lineaDe(q.c).codigo) : lineaOtro(q.x)); }); return v || 'SIN'; }
+    if (k === 'senal') {
+      if (o && (o.tipo_senal === 'open3' || o.senal === 'Open+3')) return 'open3';
+      v = (o && o.como_llego) || (x && (LLEGO_CATEGORIA[x.ult.categoria] || x.ult.etiqueta)) || '';
+      return (o && (o.tipo_senal === 'reply' || o.senal === 'Reply')) || x ? (v || '_otra') : 'sin';
+    }
+    // El catálogo dice a qué origen de conversación corresponde cada camino de la oportunidad (origenes[].origenConversacion).
+    if (k === 'origen') {
+      if (o) { v = (CAT.origenes || []).filter(function(y){ return y.id === o.camino; })[0]; return (v && v.origenConversacion) || 'otra'; }
+      if (ls[0].c) return (ls[0].c.origen || '').indexOf('anuncio') === 0 ? 'anuncio' : 'directo';
+      return DUO_SEC.test(String(ls[0].x.ult.secuencia || '')) ? 'duo' : 'secuencia';
+    }
+    if (k === 'firma') { if (o && o.remitente) return o.remitente; return x ? remitenteDe(x.dueno) : 'sin'; }
+  }
+  function resultadoToque(e){ if (FALLO_TOQUE.indexOf(e) >= 0) return 'fallo'; var y = (CAT.estadosToque || []).filter(function(z){ return z.id === e; })[0]; return (y && y.resultado) || '_otra'; }
+  // El dueño de un LinkedIn o correo, con el mismo nombre con que HubSpot guarda al remitente de la campaña.
+  function sinAcento(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase(); }
+  function remitentes(){ var v = {}; conPerdidas().forEach(function(o){ if (o.remitente) v[o.remitente] = 1; }); return Object.keys(v); }
+  function remitenteDe(dueno){ return remitentes().filter(function(z){ return sinAcento(nombreRemitente(z)) === sinAcento(dueno); })[0] || dueno; }
   function pasaFilaP(p, k, v){
-    if (!v || (k === 'atiende' && v === 'todas')) return true;
-    var ls = p.partes, con = DE_OPOR[k] && v !== 'meeting_booked' ? ls.filter(function(q){ return q.c ? oporDe(q.c) : oporOtro(q.x); }) : [];
-    return (con.length ? con : ls).some(function(q){ return q.c ? pasaFila(q.c, k, v) : pasaOtroFila(q.x, k, v); });
+    if (!v) return true;
+    var c = claseP(p, k); if (v === c) return true;
+    if (v === '_otra') return (OPCIONES[k] || []).indexOf(c) < 0;
+    return !!(HIJAS[k] && HIJAS[k][v]) && HIJAS[k][v].indexOf(c) >= 0;
   }
   function pasaP(p, salvo){ return Object.keys(F).every(function(k){ return k === salvo || pasaFilaP(p, k, F[k]); }); }
   // En la lista: las otras redes de la persona y lo que tenga pendiente en ellas.
@@ -1036,30 +1062,9 @@
       cod = mejor ? mejor.c : ''; }
     return cod;
   }
-  var LLEGO_CATEGORIA = { interesado: 'interested', pide_info: 'interested', referido: 'forwarded_to_the_right_person', no_es_persona: 'not_the_right_person', no_gracias: 'not_interested' };
+  var LLEGO_CATEGORIA = { interesado: 'interested', pide_info: 'interested', referido: 'forwarded_to_the_right_person', no_es_persona: 'not_the_right_person', no_gracias: 'not_interested' }; // candado-menus: regla
   var DUO_SEC = /\s[–-]\s(Engaged with|Changed jobs|Was recently|Is hiring|Posted about)/;
-  function pasaOtroFila(x, k, v){
-    if (!v || (k === 'atiende' && v === 'todas')) return true;
-    var op = oporOtro(x);
-    if (k === 'atiende') return v === 'atender' ? !!x.pendiente : false;
-    if (k === 'ventana' || k === 'toque' || k === 'resultado' || k === 'plantilla') return false;
-    if (k === 'canal') return x.canal === v;
-    if (k === 'linea') { var cod = lineaOtro(x); return v === 'SIN' ? !cod : cod === v; }
-    if (k === 'etapa') return v === 'sin' ? !op : (!!op && (op.o.etapa.id === v || op.o.etapa.fase === v));
-    if (k === 'senal') {
-      if (v === 'meeting_booked') return tieneCita(correosOtro(x));
-      var ts = op ? (op.o.tipo_senal === 'open3' || op.o.senal === 'Open+3' ? 'open3' : 'reply') : 'reply';
-      if (v === 'open3' || v === 'reply') return ts === v;
-      return ts === 'reply' && ((op && op.o.como_llego) || LLEGO_CATEGORIA[x.ult.categoria] || x.ult.etiqueta || '') === v;
-    }
-    if (k === 'origen') {
-      if (op) { var oc = (CAT.origenes || []).filter(function(y){ return y.id === op.o.camino; })[0]; return ((oc && oc.origenConversacion) || 'otra') === v; }
-      return (DUO_SEC.test(String(x.ult.secuencia || '')) ? 'duo' : 'secuencia') === v;
-    }
-    if (k === 'firma') { if (op) return op.o.remitente === v; var sa = function(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase(); }; return sa(x.dueno) === sa(nombreRemitente(v)); }
-    return true;
-  }
-  function soloCanal(){ return Object.keys(F).every(function(k){ return k === 'canal' || !F[k] || (k === 'atiende' && F[k] === 'todas'); }); }
+  function soloCanal(){ return Object.keys(F).every(function(k){ return k === 'canal' || !F[k]; }); }
   function itemOtro(x, p){
     var f = x.ult, op = oporOtro(x), ini = x.canal === 'linkedin' ? 'in' : '✉';
     return '<div class="item item-otro' + (p.partes.some(function(q){ return q.id === sel; }) ? ' sel' : '') + '" role="button" tabindex="0" data-p="' + esc(p.id) + '">' +
@@ -1220,73 +1225,79 @@
   function filasFiltro(){
     // 18-dic (E-1): todas las etapas en el orden del catálogo, Reply incluido (antes se ocultaba).
     var et = (opor && opor.etapas) || [];
-    var firmas = [...new Set(((opor && opor.oportunidades) || []).map(function(o){ return o.remitente; }).filter(Boolean))].sort();
+    var firmas = personas.map(function(p){ return claseP(p, 'firma'); }).concat(((opor && opor.oportunidades) || []).map(function(o){ return o.remitente || 'sin'; })).filter(function(f, i, l){ return f !== 'sin' && l.indexOf(f) === i; }).sort();
+    var parte = function(padre, l){ return l.map(function(o){ return o.concat(padre); }); }, deFase = function(fase){ return parte(fase, et.filter(function(e){ return e.fase === fase; }).map(function(e){ return [e.id, ETAPA_CORTA[e.id] || e.nombre, TIP_ETAPA[e.id] || e.nombre]; })); };
     return [
       { k: 'atiende', t: 'Quién atiende', ayuda: 'Quién contesta la conversación ahora.', ops: [
-        ['todas', 'Todas', 'Todas las conversaciones'],
         ['bot', 'Bot', 'Las contesta el bot. Si escribes desde aquí, pasan a tu cargo'],
         ['persona', 'Persona', 'Alguien del equipo tocó «Me encargo yo» o escribió desde el portal: el bot no contesta hasta que la devuelvas'],
-        ['atender', 'Por atender', 'El bot se la pasó al equipo (no supo qué decir, pidió hablar con alguien, queja, quiere reunión sin horarios…) o el cliente espera tu respuesta'],
-        ['sinleer', 'Sin leer', 'Tienen mensajes del cliente que nadie ha abierto']] },
+        ['equipo', 'Sin bot', 'Solo ha hablado por LinkedIn o correo: ahí contesta el equipo']] },
+      { k: 'falta', t: 'Qué le falta', ayuda: 'Si hay algo que hacer en alguna de sus redes. Si está por atender y además sin leer, cuenta en Por atender.', ops: [
+        ['atender', 'Por atender', 'El bot se la pasó al equipo, el cliente espera tu respuesta o hay una respuesta de LinkedIn o correo por aprobar'],
+        ['sinleer', 'Sin leer', 'Tiene mensajes de WhatsApp que nadie ha abierto y no está en Por atender'],
+        ['aldia', 'Al día', 'No tiene nada por atender ni sin leer']] },
       { k: 'ventana', t: 'Ventana de 24 h', ayuda: 'WhatsApp solo deja escribir texto libre si el cliente escribió en las últimas 24 h; si no, solo plantilla aprobada.', ops: [
         ['libre', 'Puedo escribirle libre', 'El cliente escribió en las últimas 24 h: le puedes mandar cualquier texto'],
-        ['plantilla', 'Solo plantilla', 'Nunca ha escrito o pasaron más de 24 h: WhatsApp solo deja mandarle una plantilla aprobada']] },
+        ['plantilla', 'Solo plantilla', 'Nunca ha escrito o pasaron más de 24 h: WhatsApp solo deja mandarle una plantilla aprobada'],
+        ['sin', 'Sin WhatsApp', 'No tiene conversación de WhatsApp: solo LinkedIn o correo']] },
       { k: 'linea', t: 'Producto', ayuda: 'El producto de su oportunidad en HubSpot o, si no tiene, el que entendió el bot en la conversación.',
         ops: lineasConocidas().map(function(l){ return [l.codigo, l.corto, l.ayuda]; }).concat([['SIN', 'Otros', AYUDA_OTROS]]) },
-      { k: 'etapa', t: 'Etapa', ayuda: 'La etapa de su oportunidad en HubSpot, con los mismos nombres del tablero. Prospección y Ventas juntan sus etapas.',
-        ops: [['prospeccion', 'Prospección', 'Etapas de prospección: ' + (CAT.stages || []).filter(function(e){ return e.fase === 'prospeccion'; }).map(function(e){ return e.corto || e.label; }).join(', ')]].concat(et.filter(function(e){ return e.fase === 'prospeccion'; }).map(function(e){ return [e.id, ETAPA_CORTA[e.id] || e.nombre, TIP_ETAPA[e.id] || e.nombre]; }),
-          [['venta', 'Ventas', 'De Educación en adelante']], et.filter(function(e){ return e.fase === 'venta'; }).map(function(e){ return [e.id, ETAPA_CORTA[e.id] || e.nombre, TIP_ETAPA[e.id] || e.nombre]; }),
+      { k: 'etapa', t: 'Etapa', ayuda: 'La etapa de su oportunidad en HubSpot, con los mismos nombres del tablero. Prospección y Ventas son totales: ya incluyen las etapas que traen debajo. Si tiene una oportunidad abierta y otra perdida, cuenta la abierta.',
+        ops: [['prospeccion', 'Prospección', 'Total de sus etapas, de Señal a Atracción']].concat(deFase('prospeccion'), [['venta', 'Ventas', 'Total de sus etapas, de Educación en adelante']], deFase('venta'),
           [[ETAPA_PERDIDA, 'Perdida', 'Su oportunidad se cerró sin venta. Abre el chat para ver qué pasó y por qué']],
           [['sin', 'Sin oportunidad', 'La persona no está en ninguna oportunidad abierta ni perdida de HubSpot: contestó o escribió y nadie le creó una, o ya es cliente']]) },
-      { k: 'senal', t: 'Señal', ayuda: 'Qué hizo el prospecto para volverse oportunidad: abrió el correo 3 veces o más (Open+3) o contestó (Reply). El Reply lleva la etiqueta de Amplemarket de cómo contestó. Es cómo entró y no cambia aunque avance: para saber dónde va hoy, combínalo con «Etapa». La excepción es Meeting booked, que sale de los calendarios del equipo.',
-        ops: opsDe('tiposSenal').filter(function(o){ return o[0] !== 'reply'; }).concat(opsDe('comoLlego').map(function(o){ return o[0] === 'meeting_booked' ? [o[0], o[1], ('La persona tiene o tuvo una cita real en los calendarios de Mike, Migue, Daniel, Martha o Fer. No cuentan las canceladas ni las que rechazó. ' + citasFalla).trim()] : o; })) }, // 18-dic (E-3): Open+3 y las etiquetas de Amplemarket, sin «Reply (todos)»
+      // 18-dic (E-3): Open+3 y las etiquetas de Amplemarket, sin «Reply (todos)». 23-dic: Meeting booked tiene su propia fila, porque quien
+      // agendó también entró por Open+3 o por una respuesta y contaba dos veces.
+      { k: 'senal', t: 'Señal', ayuda: 'Cómo entró: abrió el correo 3 veces o más (Open+3) o contestó, con la etiqueta de cómo contestó. No cambia aunque avance: para saber dónde va hoy, combínalo con «Etapa».',
+        ops: opsDe('tiposSenal').filter(function(o){ return o[0] !== 'reply'; }).concat(opsDe('comoLlego').filter(function(o){ return o[0] !== 'meeting_booked'; }),
+          [['_otra', 'Otra respuesta', 'Contestó, pero no lleva ninguna de estas etiquetas: respuesta neutra, ya tiene proveedor, ya no trabaja ahí o pidió no contestarle'], ['sin', 'Sin señal', 'No entró por una campaña: escribió directo al WhatsApp, o su oportunidad no dice cómo entró']]) },
+      { k: 'cita', t: 'Reunión', ayuda: 'Sale de los calendarios de Mike, Migue, Daniel, Martha y Fer, no de la etiqueta de Amplemarket.', ops: [
+        ['con', 'Meeting booked', ('Tiene o tuvo una cita real en los calendarios del equipo. No cuentan las canceladas ni las que rechazó. ' + citasFalla).trim()], ['sin', 'Sin reunión', 'No tiene ni ha tenido una cita en los calendarios del equipo']] },
       { k: 'origen', t: 'Origen', ayuda: 'El camino por el que llegó: la secuencia de correo, una señal de DUO, un referido; o, sin oportunidad, un anuncio o escribió directo.', ops: opsDe('origenesConversacion') },
-      { k: 'canal', t: 'Canal de conversación', ayuda: 'Por dónde es la conversación: WhatsApp, LinkedIn o correo. LinkedIn y correo son las respuestas a las secuencias y señales de DUO (se aprueban en sus pestañas). El canal por el que contestó a la campaña original se ve dentro de cada chat.', ops: [
-        ['whatsapp', 'WhatsApp', 'Conversaciones por WhatsApp'], ['linkedin', 'LinkedIn', 'Respuestas por LinkedIn a las secuencias'], ['correo', 'Correo', 'Respuestas por correo a las secuencias y señales de DUO']] },
+      { k: 'canal', t: 'Canal del último contacto', ayuda: 'La red del último mensaje que sí llegó, de la persona o nuestro: la misma que se abre primero en el chat. Si también habló por otra red, su tarjeta lo dice.', ops: [
+        ['whatsapp', 'WhatsApp', 'Su último contacto fue por WhatsApp'], ['linkedin', 'LinkedIn', 'Su último contacto fue por LinkedIn'], ['correo', 'Correo', 'Su último contacto fue por correo']] },
       { k: 'toque', t: 'Toque de Open+3', ayuda: 'En qué toque va: toque 1 al detectar la señal, toque 2 al 3er día hábil y toque 3 (despedida) al 7º. Se combina con «Resultado del toque»: por ejemplo Toque 1 + Contestó.', ops: [
         ['1', 'Toque 1', 'Su último WhatsApp automático fue el toque 1'],
         ['2', 'Toque 2', 'Su último WhatsApp automático fue el toque 2'],
-        ['3', 'Toque 3', 'Su último WhatsApp automático fue el toque 3 (despedida)']] },
-      { k: 'resultado', t: 'Resultado del toque', ayuda: 'Qué pasó con los toques de Open+3. Si no contesta, al 10º día hábil pasa a Perdida, siempre que conste la entrega de los 3 WhatsApp; si falta alguna, la revisa el equipo y aparece en «No le llegó».', ops: opsDe('resultadosToque') },
+        ['3', 'Toque 3', 'Su último WhatsApp automático fue el toque 3 (despedida)'],
+        ['otro_canal', 'Sin toque por WhatsApp', 'Está en el seguimiento de Open+3, pero no cuenta ningún toque de WhatsApp: sigue o siguió por correo o LinkedIn'], ['sin', 'Fuera de Open+3', 'No está en el seguimiento de Open+3']] },
+      { k: 'resultado', t: 'Resultado del toque', ayuda: 'Qué pasó con los toques de Open+3. Si no contesta, al 10º día hábil pasa a Perdida, siempre que conste la entrega de los 3 WhatsApp; si falta alguna, la revisa el equipo y aparece en «No le llegó». «Esperando respuesta» incluye a quien sigue por correo o LinkedIn, y «Contestó», a quien dijo que no.', ops: opsDe('resultadosToque').concat([['sin', 'Fuera de Open+3', 'No está en el seguimiento de Open+3']]) },
       { k: 'plantilla', t: 'Plantillas', ayuda: 'Cualquier plantilla aprobada que se le haya mandado (toques de Open+3 o enviadas a mano).', ops: [
-        ['mando', 'Se le mandó', 'Recibió al menos una plantilla'],
-        ['contesto', 'Contestó', 'Escribió después de la primera plantilla'],
-        ['nocontesto', 'No ha contestado', 'Recibió plantilla y todavía no escribe']] },
-      { k: 'firma', t: 'Quién envió la campaña', ayuda: 'Quién mandó la secuencia de correo de donde salió la oportunidad. Su nombre firma los WhatsApp.',
-        ops: firmas.map(function(f){ return [f, nombreRemitente(f), 'La campaña salió del correo de ' + nombreRemitente(f)]; }) }
+        ['mando', 'Se le mandó', 'Total: se le mandó al menos una plantilla que WhatsApp no rechazó'],
+        ['contesto', 'Contestó', 'Escribió después de la primera plantilla', 'mando'],
+        ['nocontesto', 'No ha contestado', 'Se le mandó plantilla y todavía no escribe', 'mando'],
+        ['sin', 'Sin plantilla', 'Nunca se le mandó una plantilla, o WhatsApp no se la entregó']] },
+      { k: 'firma', t: 'Quién envió la campaña', ayuda: 'Quién mandó la campaña de donde salió la oportunidad; si no hay oportunidad, de quién es el LinkedIn o el correo al que contestó.',
+        ops: firmas.map(function(f){ return [f, nombreRemitente(f), 'La campaña salió de ' + nombreRemitente(f)]; }).concat([['sin', 'Sin dato', 'No consta quién le escribió: escribió directo o su oportunidad no lo dice']]) }
     ];
   }
-  function pasaFila(c, k, v){
-    if (!v || (k === 'atiende' && v === 'todas')) return true;
-    var op = oporDe(c), o3 = op && op.o.o3, pi;
-    if (k === 'atiende') return v === 'sinleer' ? !!c.sin_leer : (v === 'atender' ? !!porAtender(c) : c.modo === v);
-    if (k === 'ventana') return v === 'libre' ? ventana(c).abierta : !ventana(c).abierta;
-    if (k === 'linea') { var cod = lineaOficial(lineaDe(c).codigo); return v === 'SIN' ? !cod : cod === v; }
-    if (k === 'etapa') return v === 'sin' ? !op : (!!op && (op.o.etapa.id === v || op.o.etapa.fase === v));
-    if (k === 'senal' && v === 'meeting_booked') return tieneCita(correosConv(c));
-    if (k === 'senal') return v === 'open3' || v === 'reply' ? senalConv(c) === v : (!!op && senalConv(c) === 'reply' && op.o.como_llego === v);
-    if (k === 'origen') return origenConv(c) === v;
-    if (k === 'canal') return v === 'whatsapp' && canalConv(c) === 'whatsapp';
-    if (k === 'toque') return !!o3 && String(o3.toque) === v;
-    if (k === 'resultado') return !!o3 && (v === 'fallo' ? FALLO_TOQUE.indexOf(o3.estado) >= 0 : o3.estado === v);
-    if (k === 'plantilla') { pi = plantillaInfo(c); return v === 'mando' ? !!pi : (!!pi && (v === 'contesto' ? pi.respondio : !pi.respondio)); }
-    if (k === 'firma') return !!op && op.o.remitente === v;
-    return true;
+  // Las filas listas para contar: cada total con sus partes y, si alguien no cae en ninguna opción, «Otra», para que siempre sumen.
+  function armarFilas(){
+    return filasFiltro().map(function(f){
+      var h = HIJAS[f.k] = {}; f.ops.forEach(function(o){ if (o[3]) (h[o[3]] = h[o[3]] || []).push(o[0]); });
+      OPCIONES[f.k] = f.ops.map(function(o){ return o[0]; }).filter(function(v){ return !h[v]; });
+      if (OPCIONES[f.k].indexOf('_otra') < 0 && personas.some(function(p){ return OPCIONES[f.k].indexOf(claseP(p, f.k)) < 0; })) { f.ops.push(['_otra', 'Otra', 'No cae en ninguna de las demás opciones']); }
+      return f;
+    });
   }
+  function enBusqueda(){ var q = $('buscar').value.trim().toLowerCase(); return q ? personas.filter(function(p){ return textoP(p).indexOf(q) >= 0; }) : personas; }
+  function cuantas(n){ return n + (n === 1 ? ' persona' : ' personas'); }
   function pintarFiltros(){
-    var filas = filasFiltro();
-    $('filtros').innerHTML = filas.filter(function(f){ return f.ops.length; }).map(function(f){
-      var resto = personas.filter(function(p){ return pasaP(p, f.k); });
-      return '<div class="cf-fila"><span class="fnom">' + esc(f.t) + ' <button class="ayuda' + (ayudaAbierta[f.k] ? ' on' : '') + '" data-ayuda="' + f.k + '" aria-label="Qué significa">i</button></span>' +
+    var filas = armarFilas(), base = enBusqueda(), vistas = base.filter(function(p){ return pasaP(p); }).length;
+    $('filtros').innerHTML = filas.map(function(f){
+      var resto = base.filter(function(p){ return pasaP(p, f.k); }), h = HIJAS[f.k];
+      var cuenta = function(v){ return resto.filter(function(p){ return pasaFilaP(p, f.k, v); }).length; };
+      var boton = function(o){ var n = cuenta(o[0]), on = F[f.k] === o[0];
+        return '<button data-k="' + f.k + '" data-v="' + esc(o[0]) + '" data-tip="' + esc(o[2]) + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + (n ? '' : ' cero') + '">' + esc(o[1]) + ' (' + n + ')</button>'; };
+      var suma = F[f.k] ? cuenta(F[f.k]) + ' de ' + resto.length : 'Suman ' + resto.length;
+      return '<div class="cf-fila"><span class="fnom">' + esc(f.t) + ' <button class="ayuda' + (ayudaAbierta[f.k] ? ' on' : '') + '" data-ayuda="' + f.k + '" aria-label="Qué significa">i</button><span class="fsuma" data-tip="Cada persona cuenta una sola vez en esta fila">' + suma + '</span></span>' +
         (ayudaAbierta[f.k] ? '<div class="cf-ayuda">' + esc(f.ayuda) + '<br>' + f.ops.map(function(o){ return '<b>' + esc(o[1]) + ':</b> ' + esc(o[2]); }).join('<br>') + '</div>' : '') +
-        '<div class="filtros">' + f.ops.map(function(o){
-          var n = resto.filter(function(p){ return pasaFilaP(p, f.k, o[0]); }).length;
-          var on = F[f.k] === o[0];
-          return '<button data-k="' + f.k + '" data-v="' + esc(o[0]) + '" data-tip="' + esc(o[2]) + '" class="' + (on ? 'on' : '') + (n ? '' : ' cero') + '">' + esc(o[1]) + ' (' + n + ')</button>';
+        '<div class="filtros">' + f.ops.filter(function(o){ return !o[3]; }).map(function(o){
+          return h[o[0]] ? '<div class="fgrupo">' + boton(o) + '<div class="fpartes">' + f.ops.filter(function(y){ return y[3] === o[0]; }).map(boton).join('') + '</div></div>' : boton(o);
         }).join('') + '</div></div>';
     }).join('');
-    var activos = filas.map(function(f){ var o = f.ops.find(function(x){ return x[0] === F[f.k]; }); return o && !(f.k === 'atiende' && o[0] === 'todas') ? o[1] : ''; }).filter(Boolean);
-    $('fres').textContent = activos.length ? activos.join(' · ') : 'Todas';
+    var activos = filas.map(function(f){ var o = f.ops.find(function(x){ return x[0] === F[f.k]; }); return o ? o[1] : ''; }).filter(Boolean);
+    $('fres').textContent = cuantas(vistas) + (activos.length ? ' · ' + activos.join(' · ') : '');
   }
 
 
@@ -1358,7 +1369,7 @@
     agrupar(); pintarFiltros();
     var foco = document.activeElement, enfocada = foco && foco.classList.contains('item') ? foco.getAttribute('data-p') : ''; // al repintar no se pierde el lugar del teclado
     var q = $('buscar').value.trim().toLowerCase();
-    var ps = personas.filter(function(p){ return pasaP(p) && (!q || textoP(p).indexOf(q) >= 0); });
+    var ps = enBusqueda().filter(function(p){ return pasaP(p); });
     if (!ps.length) $('items').innerHTML = avisoWa() + '<div class="vacio">' + (personas.length ? 'Nada coincide con el filtro.' : !cargado ? (errorWa ? 'No se pudieron cargar las conversaciones. Usa ↻ Actualizar.' : 'Cargando las conversaciones…') : 'Todavía no hay conversaciones. Cuando alguien escriba al número aparecerá aquí.') + '</div>';
     else {
       var finP = function(p){ return Math.min.apply(null, p.partes.filter(function(x){ return x.c && ventana(x.c).abierta; }).map(function(x){ return ventana(x.c).fin; })); };
@@ -2178,10 +2189,12 @@
       .catch(function(e){ co = { error: e.message, personas: [], pendientes: [] }; })
       .then(function(){ coCargando = false; pintarCo(); });
   }
-  var CO_ESTADOS = [['abrio', 'Abrió', 'Abrió al menos uno de los correos enviados'], ['sin_abrir', 'Sin abrir', 'Ya se le mandó al menos un correo y no lo ha abierto'],
-    ['contesto', 'Contestó', 'Contestó algún correo: la secuencia se detiene sola y hay que atenderlo'], ['reboto', 'Rebotó', 'Algún correo rebotó: la dirección no existe o el servidor lo rechazó'],
+  // Cada inscrita cuenta en un solo estado, el más avanzado (23-dic-2026, Manuel: los filtros deben cuadrar). La tabla sigue diciendo por
+  // separado si abrió, contestó o rebotó.
+  var CO_ESTADOS = [['contesto', 'Contestó', 'Contestó algún correo: la secuencia se detiene sola y hay que atenderlo'], ['reboto', 'Rebotó', 'Algún correo rebotó y no ha contestado: la dirección no existe o el servidor lo rechazó'],
+    ['abrio', 'Abrió sin contestar', 'Abrió al menos uno de los correos y todavía no contesta'], ['sin_abrir', 'Sin abrir', 'Ya se le mandó al menos un correo y no lo ha abierto'],
     ['espera', 'Sin enviar', 'Inscrita, su primer correo todavía está programado']];
-  var coPasa = function(p, k){ return k === 'abrio' ? p.abrio : k === 'sin_abrir' ? p.enviados > 0 && !p.abrio : k === 'contesto' ? p.contesto : k === 'reboto' ? p.reboto : k === 'espera' ? p.enviados === 0 : true; };
+  function coClase(p, k){ return k !== 'estado' ? p[k] || '_sin' : p.contesto ? 'contesto' : p.reboto ? 'reboto' : p.abrio ? 'abrio' : p.enviados > 0 ? 'sin_abrir' : 'espera'; }
   function pintarCo(){
     var el = $('co');
     var cab = '<div class="barra-apr"><b>Correo · Open+3 sin WhatsApp</b> <button class="btn sec" id="coAct" data-tip="Vuelve a leer Amplemarket y las tablas. La página no se actualiza sola">' + (coCargando ? 'Leyendo…' : '↻ Actualizar') + '</button>' +
@@ -2198,15 +2211,18 @@
     var uniq = function(k){ var v = {}; ps.forEach(function(p){ if (p[k]) v[p[k]] = 1; }); return Object.keys(v).sort(); };
     var filtra = function(p, salvo){
       var q = coF.q.trim().toLowerCase();
-      return (salvo === 'q' || !q || (p.nombre + ' ' + p.empresa + ' ' + p.correo).toLowerCase().indexOf(q) >= 0) && (salvo === 'firma' || !coF.firma || p.firma === coF.firma) &&
-        (salvo === 'producto' || !coF.producto || p.producto === coF.producto) && (salvo === 'estado' || !coF.estado || coPasa(p, coF.estado));
+      return (salvo === 'q' || !q || (p.nombre + ' ' + p.empresa + ' ' + p.correo).toLowerCase().indexOf(q) >= 0) && ['firma', 'producto', 'estado'].every(function(k){ return salvo === k || !coF[k] || coClase(p, k) === coF[k]; });
     };
-    var chipsCo = function(k, ops){ return ops.map(function(o){ var n = ps.filter(function(p){ return filtra(p, k) && (o[0] === '' || (k === 'estado' ? coPasa(p, o[0]) : p[k] === o[0])); }).length;
-      return '<button class="chip' + (coF[k] === o[0] ? ' on' : '') + (n ? '' : ' cero') + '" data-cok="' + k + '" data-cov="' + esc(o[0]) + '"' + (o[2] ? ' data-tip="' + esc(o[2]) + '"' : '') + '>' + esc(o[1]) + ' (' + n + ')</button>'; }).join(''); };
+    var chipsCo = function(k, ops){
+      var resto = ps.filter(function(p){ return filtra(p, k); }), cuenta = function(v){ return resto.filter(function(p){ return coClase(p, k) === v; }).length; };
+      if (ps.some(function(p){ return coClase(p, k) === '_sin'; })) ops = ops.concat([['_sin', 'Sin dato']]);
+      return ops.map(function(o){ var n = cuenta(o[0]);
+        return '<button class="chip' + (coF[k] === o[0] ? ' on' : '') + (n ? '' : ' cero') + '" aria-pressed="' + (coF[k] === o[0]) + '" data-cok="' + k + '" data-cov="' + esc(o[0]) + '"' + (o[2] ? ' data-tip="' + esc(o[2]) + '"' : '') + '>' + esc(o[1]) + ' (' + n + ')</button>'; }).join('') +
+        '<span class="tenue" data-tip="Cada persona cuenta una sola vez en esta fila. Vuelve a tocar una opción para quitarla">' + (coF[k] ? cuenta(coF[k]) + ' de ' + resto.length : 'Suman ' + resto.length) + '</span>'; };
     var fil = '<div class="co-f"><span class="lbl">Buscar ' + ic('Busca por nombre, empresa o correo') + '</span><input id="coQ" value="' + esc(coF.q) + '" placeholder="Nombre, empresa o correo" style="font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid var(--borde);border-radius:8px"></div>' +
-      '<div class="co-f"><span class="lbl">Firma ' + ic('Quién firma los correos: sale de su buzón en Amplemarket (la misma persona que firmó la campaña original)') + '</span>' + chipsCo('firma', [['', 'Todas']].concat(uniq('firma').map(function(x){ return [x, x]; }))) + '</div>' +
-      '<div class="co-f"><span class="lbl">Producto ' + ic('Producto de la secuencia en la que está inscrita') + '</span>' + chipsCo('producto', [['', 'Todos']].concat(uniq('producto').map(function(x){ return [x, x]; }))) + '</div>' +
-      '<div class="co-f"><span class="lbl">Estado ' + ic('Qué ha pasado con sus correos') + '</span>' + chipsCo('estado', [['', 'Todos']].concat(CO_ESTADOS)) + '</div>';
+      '<div class="co-f"><span class="lbl">Firma ' + ic('Quién firma los correos: sale de su buzón en Amplemarket (la misma persona que firmó la campaña original)') + '</span>' + chipsCo('firma', uniq('firma').map(function(x){ return [x, x]; })) + '</div>' +
+      '<div class="co-f"><span class="lbl">Producto ' + ic('Producto de la secuencia en la que está inscrita') + '</span>' + chipsCo('producto', uniq('producto').map(function(x){ return [x, x]; })) + '</div>' +
+      '<div class="co-f"><span class="lbl">Estado ' + ic('Qué ha pasado con sus correos') + '</span>' + chipsCo('estado', CO_ESTADOS) + '</div>';
     var vis = ps.filter(function(p){ return filtra(p); });
     var si = function(v, t){ return v ? '<span class="co-si" data-tip="' + esc(t) + '">Sí</span>' : '<span class="co-no">No</span>'; };
     var filas = vis.map(function(p){
@@ -2261,11 +2277,11 @@
     if (a) { var ka = a.getAttribute('data-ayuda'); ayudaAbierta[ka] = !ayudaAbierta[ka]; pintarFiltros(); return; }
     var b = e.target.closest('button[data-k]'); if (!b) return;
     var k = b.getAttribute('data-k'), v = b.getAttribute('data-v');
-    F[k] = k === 'atiende' ? v : (F[k] === v ? '' : v);   // en las demas filas, volver a tocar el mismo boton lo quita
+    F[k] = F[k] === v ? '' : v;   // volver a tocar el mismo boton lo quita
     pintarLista();
   };
   $('ftog').onclick = function(){ var p = $('fpanel'); p.classList.toggle('cerrado'); this.textContent = p.classList.contains('cerrado') ? 'Filtros ▸' : 'Filtros ▾'; this.setAttribute('aria-expanded', String(!p.classList.contains('cerrado'))); };
-  $('flimpiar').onclick = function(){ Object.keys(F).forEach(function(k){ F[k] = ''; }); F.atiende = 'todas'; pintarLista(); };
+  $('flimpiar').onclick = function(){ Object.keys(F).forEach(function(k){ F[k] = ''; }); pintarLista(); };
   // Detalle de la oportunidad arriba del chat (en lugar de llevar a HubSpot).
   document.addEventListener('click', function(e){ if (e.target.closest('#verOp')) { var op = oporDe(conv(sel)); if (op) abrirFicha(op.o, op.c); } });
   // Globo de explicacion para todo lo que trae data-tip (botones, filtros, etiquetas y la ficha).
