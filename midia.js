@@ -28,10 +28,10 @@ var GR_LLEGO_OPC = [
   ['antes', 'Sin señal (cliente, referido, evento o anterior al motor)']
 ];
 var GR_LLEGO_AYUDA = {
-  interested: 'Contestó que le interesa. Nace en Reply Recibido con tarea al siguiente día hábil.',
+  interested: 'Contestó que le interesa. Nace en ReplyHS con tarea al siguiente día hábil.',
   meeting_booked: 'Agendó reunión. Nace en Atracción con tarea al siguiente día hábil.',
-  forwarded: 'Nos pasó con la persona correcta. Nace en Reply Recibido.',
-  introduction: 'Nos presentó a otra persona. Nace en Reply Recibido.',
+  forwarded: 'Nos pasó con la persona correcta. Nace en ReplyHS.',
+  introduction: 'Nos presentó a otra persona. Nace en ReplyHS.',
   circle_back: 'Pidió que lo busquemos después. Queda aparcada hasta su fecha de retomar.',
   'open3:interes_maduro': 'Abrió 3 o más veces y su interés ya maduró.',
   'open3:reapertura': 'Volvió a abrir después de un tiempo.',
@@ -47,8 +47,9 @@ function grLlegoDe(d) {
   if (ts === 'open3') return 'open3:' + (c.gr_tipo_interes || 'sin');
   var m = { interested: 'interested', meeting_booked: 'meeting_booked', forwarded_to_the_right_person: 'forwarded', introduction: 'introduction', asked_to_circle_back_later: 'circle_back' }; // candado-menus: regla
   if (cl) return m[cl] || 'otra';
+  if (ts === 'reply') return 'reply_sin';   // 23-dic: quien contestó cuenta en ReplyAM, aunque la campaña fuera de DUO
   if (og === 'senal') return 'duo';
-  if (ts === 'reply' || og === 'respuesta') return 'reply_sin';
+  if (og === 'respuesta') return 'reply_sin';
   return 'antes';
 }
 function grLlegoLabel(k) {
@@ -61,18 +62,18 @@ function grLlegoPasa(d, v) {
   var k = grLlegoDe(d);
   if (v === 'open3') return k.indexOf('open3:') === 0;
   if (v === 'senales') return k !== 'antes';
+  if (v === 'reply') return ['antes', 'duo'].indexOf(k) < 0 && k.indexOf('open3:') !== 0;
   return k === v;
 }
-// Opciones de «Cómo llegó» para Pipeline y Mi día (23-dic-2026, Manuel): «Todas las señales» y «Open+3» son totales y traen sus partes debajo.
+// Opciones de «Cómo llegó» para Pipeline y Mi día (23-dic-2026, Manuel): «Todas las señales», «ReplyAM» y «Open+3» son totales y traen sus partes debajo.
 function grLlegoChips(cuenta, chip, actual) {
-  var n = function (v) { return cuenta(function (d) { return grLlegoPasa(d, v); }); }, partes = '', o3 = '', hueco = '\u0000';
+  var n = function (v) { return cuenta(function (d) { return grLlegoPasa(d, v); }); }, grupos = { reply: '', open3: '', duo: '' };
   GR_LLEGO_OPC.forEach(function (o) {
     if (o[0] === 'antes') return;
-    var es3 = o[0].indexOf('open3:') === 0, c = n(o[0]), h = c || actual === o[0] ? chip(o[0], grLlegoCorto(o[0]), c, GR_LLEGO_AYUDA[o[0]]) : '';
-    if (!es3) partes += h; else { if (!o3 && partes.indexOf(hueco) < 0) partes += hueco; o3 += h; }
+    var c = n(o[0]); if (c || actual === o[0]) grupos[o[0] === 'duo' ? 'duo' : o[0].indexOf('open3:') === 0 ? 'open3' : 'reply'] += chip(o[0], grLlegoCorto(o[0]), c, GR_LLEGO_AYUDA[o[0]]);
   });
-  var n3 = n('open3');
-  partes = partes.replace(hueco, function () { return n3 || o3 || actual === 'open3' ? grGrupoChips(chip('open3', 'Open+3', n3, 'Total de los tipos de Open+3 que trae debajo.'), o3) : ''; });
+  var partes = grGrupoChips(chip('reply', etqSenal('reply', 'ReplyAM'), n('reply'), 'Contestó una campaña de Amplemarket: total de las etiquetas que trae debajo.'), grupos.reply)
+    + (grupos.open3 || actual === 'open3' ? grGrupoChips(chip('open3', 'Open+3', n('open3'), 'Total de los tipos de Open+3 que trae debajo.'), grupos.open3) : '') + grupos.duo;
   return chip('ALL', 'Todas', n('ALL'), 'Todas, vengan o no de una señal.') + grGrupoChips(chip('senales', 'Todas las señales', n('senales'), 'Total de las señales que trae debajo.'), partes, '#7D2AE4') + chip('antes', grLlegoCorto('antes'), n('antes'), GR_LLEGO_AYUDA.antes);
 }
 // Fila de filtro para el Pipeline (la llama grPipeFiltrosHTML con sus propias funciones de chip y conteo).
@@ -150,7 +151,7 @@ function grMdItems() {
 }
 
 FILT.midia = { etapa: 'ALL', quien: 'Todos', llego: 'ALL' };
-try { var _fm = JSON.parse(localStorage.getItem('gr_filt_midia_v1') || 'null'); if (_fm && typeof _fm === 'object') { if (_fm.etapa) FILT.midia.etapa = _fm.etapa; if (_fm.quien) FILT.midia.quien = _fm.quien; if (_fm.llego) FILT.midia.llego = _fm.llego; } } catch (e) {}
+try { var _fm = JSON.parse(localStorage.getItem('gr_filt_midia_v1') || 'null'); if (_fm && typeof _fm === 'object') { if (_fm.etapa) FILT.midia.etapa = _fm.etapa === 'Reply' ? 'ReplyHS' : _fm.etapa; if (_fm.quien) FILT.midia.quien = _fm.quien; if (_fm.llego) FILT.midia.llego = _fm.llego; } } catch (e) {}
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest ? ev.target.closest('[data-md]') : null; if (!b) return;
   FILT.midia[b.getAttribute('data-md')] = b.getAttribute('data-v');

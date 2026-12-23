@@ -534,17 +534,21 @@
   // LinkedIn y correo: primero solo el motivo; con el hilo completo se agregan los hechos del chat.
   function ponerPorqueOtro(ms){
     var x = otro(sel), op = x && oporOtro(x), d = $('porqueOtro');
-    if (d) d.innerHTML = (op ? '<div class="ficha-op">' + etqsFunnel(op.o) + '<span>Oportunidad: <b>' + esc(op.o.nombre) + '</b></span></div>' + bloquePerdida(op.o, ms || d.ms || null)
-      : (opor && perdidasEstado === 'ok' ? '<div class="ficha-op"><span data-tip="No la encontramos en ninguna oportunidad abierta ni perdida de HubSpot">Sin oportunidad en HubSpot</span></div>' : ''));
+    if (d) d.innerHTML = (op ? '<div class="ficha-op">' + etqsFunnel(op.o, personaDe(sel)) + '<span>Oportunidad: <b>' + esc(op.o.nombre) + '</b></span></div>' + bloquePerdida(op.o, ms || d.ms || null)
+      : (opor && perdidasEstado === 'ok' ? '<div class="ficha-op">' + etqsFunnel(null, personaDe(sel)) + '<span data-tip="No la encontramos en ninguna oportunidad abierta ni perdida de HubSpot">Sin oportunidad en HubSpot</span></div>' : ''));
     if (d && ms) d.ms = ms;
   }
-  // 22-dic-2026 (Manuel): dos etiquetas en todas las conversaciones. «Entró por» (Open+3 o Reply) es cómo empezó y no cambia;
+  // 22-dic-2026 (Manuel): dos etiquetas en todas las conversaciones. «Entró por» (Open+3 o ReplyAM) es cómo empezó y no cambia;
   // «Etapa» es dónde va hoy en HubSpot y cambia conforme avanza (la mueven los toques, GR — Avance de Etapa y las citas).
-  function entroPor(o){ return o.tipo_senal === 'open3' || o.senal === 'Open+3' ? 'Open+3' : (o.tipo_senal === 'reply' || o.senal === 'Reply' ? 'Reply' : ''); }
-  function etqsFunnel(o){
-    var e = entroPor(o);
-    return '<span class="etq etapa ' + esc(o.etapa.fase) + '" data-tip="Dónde va hoy en el proceso, según HubSpot. Cambia conforme avanza">Etapa: ' + esc(o.etapa.nombre) + '</span>' +
-      (e ? '<span class="etq origen" data-tip="' + (e === 'Open+3' ? 'Empezó porque abrió el correo 3 veces o más' : 'Empezó porque contestó') + '. Es cómo entró: no cambia aunque avance">Entró por: ' + e + '</span>' : '');
+  function tipoSenal(o){ return o.tipo_senal === 'open3' || o.senal === 'Open+3' ? 'open3' : o.tipo_senal === 'reply' || o.senal === 'Reply' ? 'reply' : ''; }
+  function entroPor(t){ return t ? TIPO_SENAL[t] || (t === 'open3' ? 'Open+3' : 'ReplyAM') : ''; }
+  function nomEtapa(e){ var x = (CAT.stages || []).filter(function(y){ return y.id === e.id; })[0]; return (x && x.etiqueta) || e.nombre; }
+  // La etiqueta «Entró por» usa la misma cuenta que el filtro Señal: quien sale en ReplyAM lleva la etiqueta ReplyAM, tenga o no oportunidad.
+  function tipoSenalP(p){ var v = claseP(p, 'senal'); return v === 'open3' ? v : v === 'sin' ? '' : 'reply'; }
+  function etqsFunnel(o, p){
+    var t = p ? tipoSenalP(p) : o ? tipoSenal(o) : '', e = entroPor(t);
+    return (!o ? '' : '<span class="etq etapa ' + esc(o.etapa.fase) + '" data-tip="Dónde va hoy en el proceso, según HubSpot. Cambia conforme avanza">Etapa: ' + esc(nomEtapa(o.etapa)) + '</span>') +
+      (e ? '<span class="etq origen" data-tip="' + (t === 'open3' ? 'Empezó porque abrió el correo 3 veces o más' : 'Empezó porque contestó una campaña de Amplemarket') + '. Es cómo entró: no cambia aunque avance">Entró por: ' + e + '</span>' : '');
   }
   // «Sigue por correo» o «Sigue por LinkedIn» solo dice algo mientras no haya pasado de Contactado.
   function toqueVigente(o){ return o.o3 && !(/^(correo|linkedin)_activo$/.test(o.o3.estado) && ['1332596061', '1332596063'].indexOf(o.etapa.id) < 0) ? o.o3 : null; }
@@ -585,16 +589,18 @@
   // (/gr/portal: productos, origen, tipo, partner, como llego) se copia solo a ese archivo al guardar.
   var CAT = { productos: [], stages: [] };
   var mapa = function(k){ var m = {}; (CAT[k] || []).forEach(function(x){ m[x.id] = x.label; }); return m; };
+  // «etiqueta» es el nombre que ven las personas (ReplyAM en Señal, ReplyHS en Etapa; 23-dic-2026, Manuel). Los procesos siguen leyendo label.
+  function conEtiqueta(j){ ['stages', 'tiposSenal'].forEach(function(k){ (j[k] || []).forEach(function(x){ if (x.etiqueta) { x.label = x.etiqueta; if (x.corto) x.corto = x.etiqueta; } }); }); return j; }
   var opsDe = function(k){ return (CAT[k] || []).slice().sort(function(a, b){ return (a.orden || 0) - (b.orden || 0); }).map(function(x){ return [x.id, x.label, x.ayuda || x.label]; }); };
   function armarListas(){
     ESTADO_TOQUE = mapa('estadosToque');
     FALLO_TOQUE = (CAT.estadosToque || []).filter(function(x){ return x.resultado === 'fallo'; }).map(function(x){ return x.id; }).concat('revisar_entrega');
-    COMO_LLEGO = mapa('comoLlego'); TIPO_INTERES = mapa('tiposInteres'); CAMINO = mapa('origenes'); CANAL = mapa('canales');
+    COMO_LLEGO = mapa('comoLlego'); TIPO_SENAL = mapa('tiposSenal'); TIPO_INTERES = mapa('tiposInteres'); CAMINO = mapa('origenes'); CANAL = mapa('canales');
     TIPO_OP = mapa('tiposOportunidad'); PARTNER = mapa('partners');
     ETAPA_CORTA = {}; TIP_ETAPA = {}; (CAT.stages || []).forEach(function(e){ ETAPA_CORTA[e.id] = e.corto || e.label; TIP_ETAPA[e.id] = e.ayuda || e.nombre; });
     SUFIJO = {}; ALIAS_LINEA = {}; (CAT.productos || []).forEach(function(p){ if (p.plantillaO3) SUFIJO[codLinea(p.id)] = p.plantillaO3; if (p.alias && p.alias.length) ALIAS_LINEA[p.id] = p.alias; }); // candado-productos: plantillas y alias, no arma filtros
   }
-  var CAT_LISTO = fetch(CATALOGO, { cache: 'no-cache' }).then(function(r){ return r.json(); }).then(function(j){ if (j && j.productos) { CAT = j; armarListas(); pintarLista(); } }).catch(function(e){ console.warn('catalogos.json no cargo', e); });
+  var CAT_LISTO = fetch(CATALOGO, { cache: 'no-cache' }).then(function(r){ return r.json(); }).then(function(j){ if (j && j.productos) { CAT = conEtiqueta(j); armarListas(); pintarLista(); } }).catch(function(e){ console.warn('catalogos.json no cargo', e); });
   // Lista oficial de productos (decision de Mike, 16 nov): los del catalogo con grupo GR y activos, en su orden; el texto es
   // el nombre corto del catalogo y la ayuda, la del catalogo. Pintaando, IMMMU, Excepciones o sin producto van en «Otros».
   function lineasConocidas(){ // candado-productos: oficial
@@ -856,7 +862,7 @@
     if (!v) return true;
     var c = claseP(p, k); if (v === c) return true;
     if (v === '_otra') return (OPCIONES[k] || []).indexOf(c) < 0;
-    return !!(HIJAS[k] && HIJAS[k][v]) && HIJAS[k][v].indexOf(c) >= 0;
+    var h = HIJAS[k] && HIJAS[k][v]; return !!h && (h.indexOf(c) >= 0 || (h.indexOf('_otra') >= 0 && pasaFilaP(p, k, '_otra')));
   }
   function pasaP(p, salvo){ return Object.keys(F).every(function(k){ return k === salvo || pasaFilaP(p, k, F[k]); }); }
   // En la lista: las otras redes de la persona y lo que tenga pendiente en ellas.
@@ -1072,7 +1078,7 @@
       '<div class="arriba"><span class="nom">' + esc(x.nombre) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
       (x.empresa ? '<span class="tel">' + esc(x.empresa) + '</span>' : '') +
       '<div class="prev">' + esc(String(f.contesto || '').replace(/\s+/g, ' ').slice(0, 140)) + '</div>' +
-      '<div class="etqs">' + (op ? etqsFunnel(op.o) : '') + etqCita(correosP(p)) + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
+      '<div class="etqs">' + etqsFunnel(op && op.o, p) + etqCita(correosP(p)) + '<span class="etq canal-' + x.canal + '" data-tip="Canal de la conversación">' + NOMBRE_CANAL[x.canal] + '</span>' +
       (x.pendiente ? '<span class="etq atender" data-tip="Hay una respuesta esperando aprobación">Por aprobar</span>' : '') +
       '<span class="etq" data-tip="Quién mandó la campaña; la respuesta sale de su ' + (x.canal === 'correo' ? 'correo' : 'LinkedIn') + '">' + esc(x.dueno) + '</span>' +
       (f.producto ? '<span class="etq producto">' + esc(f.producto) + '</span>' : '') + etqsDemas(p, x.id) + '</div></div></div>';
@@ -1220,7 +1226,7 @@
   }
   var FALLO_TOQUE = [];
   // Etiquetas de las listas (catalogo unico; se llenan en armarListas).
-  var COMO_LLEGO = {}, TIPO_INTERES = {}, CAMINO = {}, CANAL = {}, TIPO_OP = {}, PARTNER = {}, ETAPA_CORTA = {}, TIP_ETAPA = {};
+  var TIPO_SENAL = {}, COMO_LLEGO = {}, TIPO_INTERES = {}, CAMINO = {}, CANAL = {}, TIPO_OP = {}, PARTNER = {}, ETAPA_CORTA = {}, TIP_ETAPA = {};
   var ETAPA_PERDIDA = '1092009814';
   function filasFiltro(){
     // 18-dic (E-1): todas las etapas en el orden del catálogo, Reply incluido (antes se ocultaba).
@@ -1242,15 +1248,15 @@
         ['sin', 'Sin WhatsApp', 'No tiene conversación de WhatsApp: solo LinkedIn o correo']] },
       { k: 'linea', t: 'Producto', ayuda: 'El producto de su oportunidad en HubSpot o, si no tiene, el que entendió el bot en la conversación.',
         ops: lineasConocidas().map(function(l){ return [l.codigo, l.corto, l.ayuda]; }).concat([['SIN', 'Otros', AYUDA_OTROS]]) },
-      { k: 'etapa', t: 'Etapa', ayuda: 'La etapa de su oportunidad en HubSpot, con los mismos nombres del tablero. Prospección y Ventas son totales: ya incluyen las etapas que traen debajo. Si tiene una oportunidad abierta y otra perdida, cuenta la abierta.',
+      { k: 'etapa', t: 'Etapa', ayuda: 'La etapa de su oportunidad en HubSpot, con los mismos nombres del tablero. ReplyHS es la etapa Reply de HubSpot. Prospección y Ventas son totales: ya incluyen las etapas que traen debajo. Si tiene una oportunidad abierta y otra perdida, cuenta la abierta.',
         ops: [['prospeccion', 'Prospección', 'Total de sus etapas, de Señal a Atracción']].concat(deFase('prospeccion'), [['venta', 'Ventas', 'Total de sus etapas, de Educación en adelante']], deFase('venta'),
           [[ETAPA_PERDIDA, 'Perdida', 'Su oportunidad se cerró sin venta. Abre el chat para ver qué pasó y por qué']],
           [['sin', 'Sin oportunidad', 'La persona no está en ninguna oportunidad abierta ni perdida de HubSpot: contestó o escribió y nadie le creó una, o ya es cliente']]) },
-      // 18-dic (E-3): Open+3 y las etiquetas de Amplemarket, sin «Reply (todos)». 23-dic: Meeting booked tiene su propia fila, porque quien
+      // 23-dic (Manuel): ReplyAM es el total de quienes contestaron, con sus etiquetas de Amplemarket debajo. Meeting booked tiene su propia fila, porque quien
       // agendó también entró por Open+3 o por una respuesta y contaba dos veces.
-      { k: 'senal', t: 'Señal', ayuda: 'Cómo entró: abrió el correo 3 veces o más (Open+3) o contestó, con la etiqueta de cómo contestó. No cambia aunque avance: para saber dónde va hoy, combínalo con «Etapa».',
-        ops: opsDe('tiposSenal').filter(function(o){ return o[0] !== 'reply'; }).concat(opsDe('comoLlego').filter(function(o){ return o[0] !== 'meeting_booked'; }),
-          [['_otra', 'Otra respuesta', 'Contestó, pero no lleva ninguna de estas etiquetas: respuesta neutra, ya tiene proveedor, ya no trabaja ahí o pidió no contestarle'], ['sin', 'Sin señal', 'No entró por una campaña: escribió directo al WhatsApp, o su oportunidad no dice cómo entró']]) },
+      { k: 'senal', t: 'Señal', ayuda: 'Cómo entró: abrió el correo 3 veces o más (Open+3) o contestó una campaña de Amplemarket (ReplyAM). ReplyAM es un total: ya incluye las etiquetas que trae debajo. No cambia aunque avance: para saber dónde va hoy, combínalo con «Etapa», donde ReplyHS es la etapa Reply de HubSpot.',
+        ops: opsDe('tiposSenal').filter(function(o){ return o[0] !== 'reply'; }).concat(opsDe('tiposSenal').filter(function(o){ return o[0] === 'reply'; }), parte('reply', opsDe('comoLlego').filter(function(o){ return o[0] !== 'meeting_booked'; })),
+          [['_otra', 'Otra respuesta', 'Contestó, pero no lleva ninguna de estas etiquetas: respuesta neutra, ya tiene proveedor, ya no trabaja ahí o pidió no contestarle', 'reply'], ['sin', 'Sin señal', 'No entró por una campaña: escribió directo al WhatsApp, o su oportunidad no dice cómo entró']]) },
       { k: 'cita', t: 'Reunión', ayuda: 'Sale de los calendarios de Mike, Migue, Daniel, Martha y Fer, no de la etiqueta de Amplemarket.', ops: [
         ['con', 'Meeting booked', ('Tiene o tuvo una cita real en los calendarios del equipo. No cuentan las canceladas ni las que rechazó. ' + citasFalla).trim()], ['sin', 'Sin reunión', 'No tiene ni ha tenido una cita en los calendarios del equipo']] },
       { k: 'origen', t: 'Origen', ayuda: 'El camino por el que llegó: la secuencia de correo, una señal de DUO, un referido; o, sin oportunidad, un anuncio o escribió directo.', ops: opsDe('origenesConversacion') },
@@ -1389,7 +1395,7 @@
         '<div class="arriba"><span class="nom">' + esc(c.nombre || tel(c.wa_id)) + '</span><span class="hora">' + cuando(p.ts) + '</span></div>' +
         (c.nombre ? '<span class="tel">' + esc(tel(c.wa_id)) + '</span>' : '') +
         '<div class="prev">' + esc(ult ? ((ult.dir === 'saliente' ? (ult.autor === 'bot' ? 'Bot: ' : 'Tú: ') : '') + (ult.texto || '(' + ult.tipo + ')')) : '') + '</div>' +
-        '<div class="etqs">' + etqAtencion(c) + (op ? etqsFunnel(op.o) : '') + etqCita(correosP(p)) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
+        '<div class="etqs">' + etqAtencion(c) + etqsFunnel(op && op.o, p) + etqCita(correosP(p)) + '<span class="etq ' + c.modo + '" data-tip="' + (c.modo === 'persona' ? 'La atiende una persona del equipo: el bot no contesta hasta que la devuelvas' : 'La contesta el bot') + '">' + (c.modo === 'persona' ? 'Persona' : 'Bot') + '</span>' +
         '<span class="etq ' + (v.abierta ? 'abierta' : 'cerrada') + '" data-tip="' + (v.abierta ? 'Escribió en las últimas 24 h: le puedes mandar cualquier texto' : 'WhatsApp solo deja mandarle una plantilla aprobada') + '">' + (v.abierta ? 'Ventana abierta · quedan ' + horasVentana(c) + ' h' : 'Solo plantilla') + '</span>' +
         (lin.codigo ? '<span class="etq producto">' + esc(lin.nombre) + '</span>' : '') +
         (op && toqueVigente(op.o) ? '<span class="etq toque' + (/^(activo|respondio|correo_activo|linkedin_activo|correo_respondio|referido)$/.test(op.o.o3.estado) ? '' : ' mal') + '">' + esc(textoToque(op.o.o3)) + '</span>' : '') +
@@ -1431,9 +1437,9 @@
     var falla = o3 && (o3.estado === 'no_entregado' || o3.estado === 'sin_whatsapp');
     var ult = o3 ? (falla ? (o3.intento_ts || 0) : (o3.t3 || o3.t2 || o3.t1)) : 0;
     return '<div class="ficha-op"><span data-tip="Línea de servicio de la oportunidad"><b>' + esc(o.linea.nombre) + '</b></span>' +
-      '<span>Etapa: <button class="verop" id="verOp" data-tip="Ver la ficha de la oportunidad, como en el tablero (solo lectura)"><b>' + esc(o.etapa.nombre) + '</b> ▾</button></span>' +
+      '<span>Etapa: <button class="verop" id="verOp" data-tip="Ver la ficha de la oportunidad, como en el tablero (solo lectura)"><b>' + esc(nomEtapa(o.etapa)) + '</b> ▾</button></span>' +
       (o.campana ? '<span data-tip="Secuencia de correo o señal de donde salió la oportunidad">Campaña: <b>' + esc(o.campana) + '</b></span>' : '') +
-      (o.senal ? '<span data-tip="Open+3: abrió el correo 3 veces o más. Reply: contestó. Es cómo entró: no cambia aunque avance">Entró por: <b>' + esc(o.senal) + '</b></span>' : '') +
+      (o.senal ? '<span data-tip="Open+3: abrió el correo 3 veces o más. ReplyAM: contestó una campaña de Amplemarket. Es cómo entró: no cambia aunque avance">Entró por: <b>' + esc(entroPor(tipoSenal(o)) || o.senal) + '</b></span>' : '') +
       (o.remitente ? '<span data-tip="Quién mandó la campaña de correo; su nombre firma los WhatsApp">Envió: <b>' + esc(nombreRemitente(o.remitente)) + '</b></span>' : '') +
       (o3 ? '<span data-tip="Toques automáticos de Open+3 por WhatsApp">WhatsApp: <b>' + esc(textoToque(o3)) + '</b>' + (ult ? (falla ? ' · intento ' : ' · último ') + esc(f(ult)) : '') + (o3.estado !== 'activo' && o3.detalle ? ' · ' + esc(o3.detalle) : '') + '</span>' : '') +
       '</div>';
@@ -1507,7 +1513,7 @@
     var o = f.o, or = f.origen || {}, e = f.emp || {}, ct = contactoFicha(), ld = f.cargando ? 'Cargando…' : '';
     var esOpen = (or.tipo_senal || o.tipo_senal) === 'open3';
     var camino = or.camino || o.camino, comoLl = or.como_llego || o.como_llego, tInt = or.tipo_interes || o.tipo_interes, fSen = or.fecha_senal || o.fecha_senal;
-    var tipoTxt = (or.tipo_senal || o.tipo_senal) === 'open3' ? 'Open+3' : ((or.tipo_senal || o.tipo_senal) === 'reply' ? 'Reply' : '');
+    var tipoTxt = (or.tipo_senal || o.tipo_senal) === 'open3' ? 'Open+3' : ((or.tipo_senal || o.tipo_senal) === 'reply' ? entroPor('reply') : '');
     var como = esOpen ? (TIPO_INTERES[tInt] || tInt || '') : (COMO_LLEGO[comoLl] || comoLl || '');
     var lineaOr = [CAMINO[camino] || camino, tipoTxt, como, fSen ? haceDias(fSen) : ''].filter(Boolean).join(' · ');
     var nomCt = ct.nombre || f.ct.nombre || '';
@@ -1542,8 +1548,8 @@
         sigue = o3.toque === 1 ? 'Si no contesta, el toque 2 sale el ' + dia(3) + ' desde las 9:00 de su país.' : (o3.toque === 2 ? 'Si no contesta, el toque 3 (despedida) sale el ' + dia(7) + '.' : 'Si no contesta, el ' + dia(10) + ' la oportunidad pasa a Perdida, si consta que le llegaron los 3 WhatsApp.');
       } else if (o3) sigue = o3.estado === 'respondio' ? 'Contestó: el bot conversa con él para llevarlo a la reunión.' : (o3.detalle || textoToque(o3));
       h += '<div class="fgrid"><div class="fcol">' +
-        '<div class="fcard"><div class="fh">Avance</div>' + kv([['Etapa', o.etapa.nombre], ['Fecha de cierre', plazo ? 'No aplica en prospección' : fechaCorta(o.cierre)]]) +
-          (plazo ? '<div class="fnota">El plazo de ' + esc(o.etapa.nombre) + ' es de ' + plazo + ' días' + (o.dias_etapa != null ? ' y esta lleva ' + o.dias_etapa : '') + '.</div>' : (o.dias_etapa != null ? '<div class="fnota">Lleva ' + o.dias_etapa + ' días en esta etapa.</div>' : '')) +
+        '<div class="fcard"><div class="fh">Avance</div>' + kv([['Etapa', nomEtapa(o.etapa)], ['Fecha de cierre', plazo ? 'No aplica en prospección' : fechaCorta(o.cierre)]]) +
+          (plazo ? '<div class="fnota">El plazo de ' + esc(nomEtapa(o.etapa)) + ' es de ' + plazo + ' días' + (o.dias_etapa != null ? ' y esta lleva ' + o.dias_etapa : '') + '.</div>' : (o.dias_etapa != null ? '<div class="fnota">Lleva ' + o.dias_etapa + ' días en esta etapa.</div>' : '')) +
           '<div class="flbl">Cita</div><div class="fval ' + cita[1] + '">' + esc(cita[0]) + '</div>' +
           '<div class="flbl">Reuniones con esta empresa</div>' +
           (reus === undefined || (!f.reuLeidas && !f.error) ? '<div class="fnota">' + (ld || 'Buscando reuniones…') + '</div>' : (reus === null ? '<div class="fnota">No se pudo leer la bitácora de reuniones.</div>' : (!reus.length ? '<div class="fnota">Sin reuniones en el calendario con esta empresa.</div>' :

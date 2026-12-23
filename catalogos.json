@@ -770,12 +770,13 @@
       "id": "1332596062",
       "idCli": "Reply Recibido",
       "label": "Reply",
+      "etiqueta": "ReplyHS",
       "corto": "Reply",
       "color": "rojo",
       "prioridad": 2,
       "fase": "prospeccion",
       "nombre": "Reply Recibido",
-      "ayuda": "Contestó un correo (Reply) y todavía no se le escribe",
+      "ayuda": "Su oportunidad está hoy en la etapa Reply de HubSpot: contestó y todavía no se le escribe",
       "orden": 2,
       "plazoDias": 2
     },
@@ -1372,7 +1373,7 @@
       "interno": "Producto propio de Great Revenue"
     },
     "tiposSenal": {
-      "reply": "Contestó un correo o un mensaje de la secuencia",
+      "reply": "Contestó una campaña de Amplemarket. Es cómo entró: no cambia aunque avance",
       "open3": "Abrió el correo de la secuencia 3 veces o más sin contestar"
     },
     "tiposInteres": {
@@ -1579,8 +1580,9 @@
     {
       "id": "reply",
       "label": "Reply",
+      "etiqueta": "ReplyAM",
       "orden": 1,
-      "ayuda": "Contestó un correo o un mensaje de la secuencia"
+      "ayuda": "Contestó una campaña de Amplemarket. Es cómo entró: no cambia aunque avance"
     },
     {
       "id": "open3",

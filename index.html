@@ -889,7 +889,10 @@ let DATA = null;
 // No hay lista escrita aquí: la página lo lee al abrir; DATA.catalogos (gr-dashboard) solo agrega lo que arma n8n (accionesAlerta).
 // El candado (scripts/candado_menus.js) rechaza cualquier lista de productos, etapas o personas escrita en las páginas.
 let CAT_SITIO = { personas:[], productos:[], stages:[], segmentos:[], grupos:[], paleta:{}, canales:[], tiposSenal:[], categoriasAlerta:[], sorts:{} };
-const CAT_LISTO = fetch('/catalogos.json', { cache:'no-cache' }).then(function(r){ return r.json(); }).then(function(j){ if(j && Array.isArray(j.productos)) CAT_SITIO = j; }).catch(function(e){ console.warn('catalogos.json no cargó', e); });
+// «etiqueta» es el nombre que ven las personas (ReplyAM en Señal, ReplyHS en Etapa; 23-dic-2026, Manuel). Los procesos siguen leyendo label.
+function conEtiqueta(j){ ['stages', 'tiposSenal'].forEach(function(k){ (j[k] || []).forEach(function(x){ if (x.etiqueta) { x.label = x.etiqueta; if (x.corto) x.corto = x.etiqueta; } }); }); return j; }
+function etqSenal(v,l){ var x=((CAT().tiposSenal)||[]).filter(function(o){ return o.id===v; })[0]; return (x&&x.etiqueta)||l; }
+const CAT_LISTO = fetch('/catalogos.json', { cache:'no-cache' }).then(function(r){ return r.json(); }).then(function(j){ if(j && Array.isArray(j.productos)) CAT_SITIO = conEtiqueta(j); }).catch(function(e){ console.warn('catalogos.json no cargó', e); });
 var _catMemo = { de:null, sitio:null, v:null };
 function CAT(){
   var d = (typeof DATA !== 'undefined' && DATA && DATA.catalogos) ? DATA.catalogos : null;
@@ -951,10 +954,10 @@ function prodOpcionesFijar(valores, actual){
   return out;
 }
 // 3nov2026 (documento de Martha, Error 4): letrero de cada opcion de los filtros de Pipeline, Pendientes y Alertas.
-var GR_AYUDA_ETAPA={'Señal':'El prospecto dio una señal de interés (abrió, hizo clic o visitó) y todavía no contesta.','Reply':'El prospecto contestó la secuencia.','Contactado':'Ya le escribimos o llamamos después de su señal o su respuesta.','En Conv.':'Hay conversación con el prospecto y todavía no hay cita.','Atracción':'Tiene una cita agendada.','Educación':'Ya se realizó la primera cita.','Propuesta':'Se presentó o está por presentarse la propuesta.','Aprobación':'El cliente está revisando la propuesta para aprobarla.','Renovación':'Clientes que ya compraron y tienen una renovación en curso.','Perdida':'Se cerró sin venta.'};
+var GR_AYUDA_ETAPA={'Señal':'El prospecto dio una señal de interés (abrió, hizo clic o visitó) y todavía no contesta.','ReplyHS':'Su oportunidad está hoy en la etapa Reply de HubSpot: contestó y todavía no se le escribe.','Contactado':'Ya le escribimos o llamamos después de su señal o su respuesta.','En Conv.':'Hay conversación con el prospecto y todavía no hay cita.','Atracción':'Tiene una cita agendada.','Educación':'Ya se realizó la primera cita.','Propuesta':'Se presentó o está por presentarse la propuesta.','Aprobación':'El cliente está revisando la propuesta para aprobarla.','Renovación':'Clientes que ya compraron y tienen una renovación en curso.','Perdida':'Se cerró sin venta.'};
 /* glosario-tablero:inicio */
 var GR_AYUDA_FIJA={
-  stage:{ALL:'Todas las oportunidades de Pipeline, menos las perdidas.','G:prosp':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Hasta que se hace la reunión.','G:ventas':'Ventas: Educación, Propuesta y Aprobación. Ya hubo reunión.','G:renov':'Clientes con una renovación en curso.'},
+  stage:{ALL:'Todas las oportunidades de Pipeline, menos las perdidas.','G:prosp':'Prospección: Señal, ReplyHS, Contactado, En Conversación y Atracción. Hasta que se hace la reunión.','G:ventas':'Ventas: Educación, Propuesta y Aprobación. Ya hubo reunión.','G:renov':'Clientes con una renovación en curso.'},
   persona:{Todos:'Todas, sin importar quién lleva la cuenta.',Otro:'Oportunidades que no tienen responsable.'},
   lider:{ALL:'Todas, sin importar quién lidera el producto.',SIN:'Su producto no tiene líder en la ficha del portal, o no tiene producto.'},
   apoyo:{ALL:'Todas, tengan o no apoyo.',CON:'Total de las que tienen al menos una persona de apoyo.',SIN:'Oportunidades donde nadie más acompaña en las reuniones.'},
@@ -980,7 +983,7 @@ var GR_AYUDA_FIJA={
     'comun.f.lider':'Quien lidera el producto según la ficha de productos del portal. No se edita en la oportunidad: cambia si cambias el líder en el portal.',
     'comun.f.apoyo':'Quien acompaña en las reuniones de la oportunidad. No es fijo por producto: se marca en cada oportunidad, en la ficha.',
     'comun.f.resp':'Quien lleva la cuenta de la oportunidad (campo Responsable de la ficha), no el dueño de HubSpot.',
-    'comun.f.etapa':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción (hasta que se hace la reunión). Ventas: Educación, Propuesta y Aprobación (ya hubo reunión). Elige el grupo o una etapa.',
+    'comun.f.etapa':'Prospección: Señal, ReplyHS, Contactado, En Conversación y Atracción (hasta que se hace la reunión). Ventas: Educación, Propuesta y Aprobación (ya hubo reunión). Elige el grupo o una etapa.',
     'comun.f.tiempo':'Etapa: días que lleva la oportunidad en su etapa contra el plazo que el portal le da a esa etapa (fuera de plazo, por vencer, en plazo). Cierre: la fecha en que esperamos firmar ya pasó, o no tiene fecha.',
     'comun.diasalta':'Días desde que se creó la oportunidad en HubSpot.',
     'comun.ventanas':'Hoy: el día de hoy en Ciudad de México. 7D, 30D y 90D: los últimos 7, 30 y 90 días, hoy incluido (los 30 días incluyen los 7 y hoy). Total: todo lo guardado.',
@@ -1015,9 +1018,9 @@ var GR_AYUDA_FIJA={
     'pipeline.citas':'Citas por el día en que se llevan a cabo, con los mismos filtros y fecha de abajo: es el mismo número que la fila Cita. Nuevas: Discovery, la primera cita con el prospecto. Siguientes pasos: ya hubo una cita antes o ya es cliente. Toca el recuadro para ver la lista.',
     'pipeline.f.resp':'Quien lleva la cuenta. Es un campo de cada oportunidad: nace igual al líder del producto y se puede cambiar en la ficha.',
     'pipeline.f.fecha':'Se aplica al día en que se lleva a cabo la cita, con cualquier opción de Cita. Con Sin cita registrada se aplica al día en que se creó la oportunidad. Próximos 7 y 30 días sirven para ver las citas que vienen.',
-    'pipeline.f.llego':'La etiqueta de la respuesta que creó la oportunidad (Interested, Meeting booked, Forwarded, Introduction, Circle back) o, si nació por aperturas, Open+3 con su tipo de interés. Se guarda al nacer y no cambia. «Sin señal» son clientes, renovaciones, referidos, eventos y oportunidades anteriores al motor.',
+    'pipeline.f.llego':'La etiqueta de la respuesta que creó la oportunidad (Interested, Meeting booked, Forwarded, Introduction, Circle back) o, si nació por aperturas, Open+3 con su tipo de interés. ReplyAM es el total de las que contestaron. Se guarda al nacer y no cambia. «Sin señal» son clientes, renovaciones, referidos, eventos y oportunidades anteriores al motor.',
     'pipeline.f.cita':'Con cita y Sin cita cuentan oportunidades. Agendada, Realizada y No se realizó cuentan citas, por el día en que se llevan a cabo, y una oportunidad puede tener varias. El recuadro Citas suma las agendadas y las realizadas; con un rango de fechas, también las que no se realizaron. Con un rango de fechas, Sin cita registrada va aparte, porque usa el día en que se creó la oportunidad.',
-    'pipeline.f.etapa':'Prospección y Ventas son totales: ya incluyen las etapas que traen debajo. Todas incluye también las perdidas, igual que la lista.',
+    'pipeline.f.etapa':'Prospección y Ventas son totales: ya incluyen las etapas que traen debajo. Todas incluye también las perdidas, igual que la lista. ReplyHS es la etapa Reply de HubSpot; quién contestó una campaña es ReplyAM, en Cómo llegó.',
     'pipeline.f.apoyo':'Quien acompaña en las reuniones. Se marca en cada oportunidad, en la ficha. Con apoyo y Sin apoyo suman el total; una oportunidad con dos personas de apoyo sale en las dos, pero cuenta una vez en Con apoyo.',
     'pipeline.f.tiempo':'Días que lleva la oportunidad en su etapa contra el plazo que el portal le da a esa etapa.',
     'pipeline.f.cierre':'Si la fecha en que esperamos firmar ya pasó, sigue vigente o falta.',
@@ -1043,7 +1046,7 @@ var GR_AYUDA_FIJA={
     'pendientes.vencidas':'De las tareas que se ven con los filtros, las abiertas cuya fecha de vencimiento ya pasó.',
     'pendientes.hoy':'De las tareas que se ven con los filtros, las abiertas que vencen hoy.',
     'pendientes.proximas':'De las tareas que se ven con los filtros, las abiertas que vencen en los próximos 1 a 3 días.',
-    'pendientes.f.etapa':'Etapa de la oportunidad de la tarea. Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Ventas: Educación, Propuesta y Aprobación. Internas: tareas del equipo sin cliente.',
+    'pendientes.f.etapa':'Etapa de la oportunidad de la tarea. Prospección: Señal, ReplyHS, Contactado, En Conversación y Atracción. Ventas: Educación, Propuesta y Aprobación. Internas: tareas del equipo sin cliente.',
     'pendientes.f.resp':'Quien hace la tarea: el mismo nombre que va en el asunto de la tarea.',
     'pendientes.f.tiempo':'Fuera de plazo: la tarea ya venció. Por vencer: vence hoy o en los próximos 3 días. En plazo: vence después. Cerradas: las que se completaron en los últimos días que indica el botón.',
     'pendientes.f.fecha':'Del pasado al futuro, sobre el día en que vence la tarea (en Cerradas, el día en que se cerró).',
@@ -1068,7 +1071,7 @@ var GR_AYUDA_FIJA={
     'alertas.total':'Cuántas alertas se ven con los filtros: el mismo número que la lista. Cada una es una acción sugerida sobre una oportunidad.',
     'alertas.criticas':'De las alertas que se ven con los filtros, las de la categoría Cerrar: empujar al cierre, tarea vencida o asignar siguiente paso.',
     'alertas.semana':'De las alertas que se ven con los filtros, las de Cerrar más las de ReActivar: lo que conviene atender esta semana.',
-    'alertas.f.etapa':'Prospección: Señal, Reply, Contactado, En Conversación y Atracción (hasta que se hace la reunión). Ventas: Educación, Propuesta y Aprobación (ya hubo reunión). Elige el grupo o una etapa.',
+    'alertas.f.etapa':'Prospección: Señal, ReplyHS, Contactado, En Conversación y Atracción (hasta que se hace la reunión). Ventas: Educación, Propuesta y Aprobación (ya hubo reunión). Elige el grupo o una etapa.',
     'alertas.f.buscar':'Busca en la oportunidad, el cliente y el contacto.',
     'alertas.accion':'La acción sugerida de cada alerta. El número es cuántas hay con los filtros.',
     'alertas.ordenar':'Cambia el orden de la lista: por monto, por urgencia (primero Cerrar, luego ReActivar) o por días estancado.',
@@ -1078,9 +1081,9 @@ var GR_AYUDA_FIJA={
     'alertas.tareas':'Tareas pendientes de HubSpot con este problema, contra el total de tareas pendientes.',
     // Prospección
     'prosp.inventario':'Respuestas y señales de los prospectos que guarda el motor en su tabla de eventos (vienen de Amplemarket), no de HubSpot.',
-    'prosp.f.etapa':'Etapa de la oportunidad del prospecto. Prospección: Señal, Reply, Contactado, En Conversación y Atracción. Ventas: Educación, Propuesta y Aprobación. Sin oportunidad: el evento todavía no tiene oportunidad.',
+    'prosp.f.etapa':'Etapa de la oportunidad del prospecto. Prospección: Señal, ReplyHS, Contactado, En Conversación y Atracción. Ventas: Educación, Propuesta y Aprobación. Sin oportunidad: el evento todavía no tiene oportunidad.',
     'prosp.f.resp':'Quien lleva la cuenta de la oportunidad del prospecto (campo Responsable de la ficha).',
-    'prosp.f.tipo':'Reply: el prospecto contestó. Open+3: abrió tres veces o más sin contestar. Es el mismo campo de la ficha de la oportunidad.',
+    'prosp.f.tipo':'ReplyAM: el prospecto contestó una campaña de Amplemarket; no cambia aunque avance. No es lo mismo que ReplyHS, la etapa Reply de HubSpot. Open+3: abrió tres veces o más sin contestar. Es el mismo campo de la ficha de la oportunidad.',
     'prosp.f.canal':'Por dónde llegó el evento.',
     'prosp.f.fecha':'Del pasado a hoy, sobre el día del evento.',
     'prosp.f.buscar':'Busca en la empresa, el prospecto, el puesto y la secuencia.',
@@ -1216,7 +1219,7 @@ function abrirEditarDealGR(dealId){
   document.getElementById('grmd-title').textContent=d.cliente||d.name||'Deal';
   var _url=String((pipeCfg()||{}).urlOportunidad||'').replace('{id}', encodeURIComponent(String(dealId)));
   document.getElementById('grmd-info').innerHTML='<span class="md-pill">'+grEsc(d.prod||'Sin producto')+'</span><span class="md-pill">$'+((d.amount||0).toLocaleString())+'</span>'
-    +(d.stageLabel?('<span class="md-pill">'+grEsc(d.stageLabel)+'</span>'):'')
+    +(d.stageLabel?('<span class="md-pill">'+grEsc((_catStageById(d.stage)||{}).etiqueta||d.stageLabel)+'</span>'):'')
     +(String((d.campos||{}).gr_sin_telefono)==='true'?'<span class="md-pill" style="color:#FCA5A5;border-color:#DB054055;">Sin teléfono · seguir por correo o LinkedIn</span>':'')
     +(_url?('<a class="md-pill" href="'+grEsc(_url)+'" target="_blank" rel="noopener" style="color:#02ADBA;font-weight:700;text-decoration:none;border-color:#02ADBA55;">Abrir en HubSpot ↗</a>'):'');
   grmdTab('resumen');
@@ -1286,7 +1289,7 @@ function grmdTab(t){
 }
 // Origen e ICP con las etiquetas de Amplemarket. Los textos largos (mensaje y respuesta) llegan al abrir la ficha.
 function grmdEtiquetaCampo(k, v){ if(k==='gr_como_llego') return grmdEtiqueta('como_llego', v); if(k==='gr_origen') return grmdEtiqueta('origen', v); return String(v||''); }
-function grmdEtiqueta(lista, v){ var o=(((pipeCfg()||{}).campos||{})[lista]||[]).filter(function(x){ return x.valor===v; })[0]; return o?o.label:(v||''); }
+function grmdEtiqueta(lista, v){ var o=(((pipeCfg()||{}).campos||{})[lista]||[]).filter(function(x){ return x.valor===v; })[0]; return o?(lista==='tipo_senal'?etqSenal(v,o.label):o.label):(v||''); }
 function grmdPintarOrigen(op, emp){
   // 23oct2026 (aprobado por Mike): el origen son dos datos, camino (Sequence/DUO) y tipo de senal (Reply/Open+3).
   // Reply lleva "Como llego" (etiqueta de Amplemarket); Open+3 lleva su tipo de interes y aperturas.
@@ -1370,7 +1373,7 @@ function grmdPintarFalta(){
   var camino=v('camino')||String(c.gr_origen||''), conSenal=!GRMD_SIN_SENAL.test(camino), esOpen=v('tipo_senal')==='open3';
   var PAGO='Con <b>0.5 créditos</b> Amplemarket puede traerlo; si no, elígelo a mano.';
   var filas=[];
-  if(conSenal && !v('tipo_senal')) filas.push({k:'gr_tipo_senal',l:'Tipo de señal',c:porque('Tipo de señal')||'No hay respuesta registrada en la cuenta de Amplemarket de GR. Elige si contestó (Reply) o solo abrió (Open+3).',in:['sel',lista('tipo_senal')]});
+  if(conSenal && !v('tipo_senal')) filas.push({k:'gr_tipo_senal',l:'Tipo de señal',c:porque('Tipo de señal')||'No hay respuesta registrada en la cuenta de Amplemarket de GR. Elige si contestó (ReplyAM) o solo abrió (Open+3).',in:['sel',lista('tipo_senal').map(function(o){ return [o[0],etqSenal(o[0],o[1])]; })]});
   if(conSenal && !op.mensaje) filas.push({k:'',l:esOpen?'Correo que abrió':'Mensaje que contestó',c:'La conversación no pasó por la cuenta de Amplemarket de GR; no hay de dónde traerlo.'});
   if(conSenal && !v('remitente')) filas.push({k:'gr_remitente',l:'Quién la envió',c:'El envío no deja rastro de quién lo mandó. Elige a la persona del equipo.',in:['sel',((pipeCfg()||{}).equipo||[]).map(function(p){ return [String(p.email).toLowerCase(),p.nombre]; })]});
   if(!ct.puesto) filas.push({k:'',l:'Puesto del contacto',c:pagoSinExito?'Amplemarket no encontró a esta persona. Corrígelo en HubSpot.':PAGO.replace('; si no, elígelo a mano.','.'),pago:!pagoSinExito,html:1});
@@ -1774,6 +1777,7 @@ try { var _fp = JSON.parse(localStorage.getItem('gr_filt_pipeline_v2') || 'null'
 ['sem','grupo','nueva','cierre'].forEach(function(k){ FILT.pipeline[k]='ALL'; }); FILT.pipeline.monto=0; FILT.pipeline.excludeP=false; FILT.pipeline.fcampo='creacion';
 // 23-dic-2026: la fecha de cierre es su propio filtro; lo que se habia guardado en Semaforo de tiempos pasa ahi.
 if(['cierrevencido','sincierre'].indexOf(FILT.pipeline.tiempo)>=0){ FILT.pipeline.fcie=FILT.pipeline.tiempo; FILT.pipeline.tiempo='ALL'; }
+if(FILT.pipeline.stage==='Reply') FILT.pipeline.stage='ReplyHS';   // filtro guardado con el nombre anterior
 if(['todo','u30','u7','ayer','hoy','p7','p30','rango'].indexOf(FILT.pipeline.fper)<0) FILT.pipeline.fper='todo';
 function guardarFiltrosPipeline(){ try { localStorage.setItem('gr_filt_pipeline_v2', JSON.stringify(FILT.pipeline)); } catch (e) {} }
 function hayFiltrosPipeline(){ return Object.keys(FILT_PIPELINE_BASE).some(function(k){ if((k==='fdesde'||k==='fhasta')&&FILT.pipeline.fper!=='rango') return false; if(k==='fcampo'&&(FILT.pipeline.fper||'todo')==='todo') return false; return String(FILT.pipeline[k]) !== String(FILT_PIPELINE_BASE[k]); }); }
@@ -1817,7 +1821,7 @@ function tagForStage(stage, stageLabel) {
     '1092009814': 'tag-perdida'       // Perdida
   };
   const cls = map[stage] || 'tag-perdida';
-  const label = stageLabel || stage || '—';
+  const label = (_catStageById(stage)||{}).etiqueta || stageLabel || stage || '—';
   return `<span class="tag ${cls}">${label}</span>`;
 }
 
@@ -5720,7 +5724,7 @@ function grSyncListasLlamadas(){
    eventos: por campana o senal, camino, como llego, sector, area, nivel, tamano y pais, cuantas oportunidades hubo y cuantas
    llegaron a cita agendada (Atraccion). Respeta los filtros de grupo, producto y periodo de Prospeccion.
    Las etiquetas son las de Amplemarket, igual que en HubSpot. */
-var GAN_DIMS=[['campana','Campaña o señal'],['camino','Camino'],['tipo','Tipo de señal'],['como','Cómo llegó (Reply)'],['interes','Tipo de interés (Open+3)'],['sector','Sector'],['area','Área'],['nivel','Nivel'],['tamano','Tamaño de empresa'],['pais','País'],['remitente','Quién la envió']];
+var GAN_DIMS=[['campana','Campaña o señal'],['camino','Camino'],['tipo','Tipo de señal'],['como','Cómo llegó (ReplyAM)'],['interes','Tipo de interés (Open+3)'],['sector','Sector'],['area','Área'],['nivel','Nivel'],['tamano','Tamaño de empresa'],['pais','País'],['remitente','Quién la envió']];
 var ganDim='campana', ganSel=null;
 function ganValor(d,dim){ var c=d.campos||{};
   if(dim==='campana') return String(c.gr_secuencia_origen||'').trim();
@@ -8190,7 +8194,7 @@ if(!window.__MT_INIT__){
 /* =================== FIN PESTANA METRICAS =================== */
 
 </script>
-<script src="/midia.js?v=20261223a"></script>
+<script src="/midia.js?v=20261223b"></script>
 </body>
 </html>
 
