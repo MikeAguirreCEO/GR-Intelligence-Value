@@ -776,7 +776,7 @@
       "prioridad": 2,
       "fase": "prospeccion",
       "nombre": "Reply Recibido",
-      "ayuda": "Su oportunidad está hoy en la etapa Reply de HubSpot: contestó y todavía no se le escribe",
+      "ayuda": "Su oportunidad está hoy en la etapa Reply de HubSpot. Al contestarle debe pasar a En Conversación; ese cambio se hace a mano, así que aquí puede haber personas que ya tienen respuesta",
       "orden": 2,
       "plazoDias": 2
     },
