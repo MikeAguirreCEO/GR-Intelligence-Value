@@ -265,7 +265,7 @@
   .item:focus-visible,.btn:focus-visible,.tabs button:focus-visible{outline:2px solid var(--azul);outline-offset:-2px} .caja-m:focus{outline:none}
   .redes button.on{background:var(--marca);border-color:var(--marca);color:#fff;font-weight:650} .redes button:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
   .redes small{font-size:11px;font-weight:400} .redes label{font-size:12.5px;color:var(--tenue);margin-left:auto} .redes select{font:inherit;color:var(--texto);min-height:32px;border:1px solid var(--borde);border-radius:8px;padding:3px 6px}
-  .etq.canal-whatsapp{background:#dff3e6;color:#14532d} .m .autor .etq{font-weight:600;margin-right:4px} .hestado{font-size:12px;color:var(--tenue)} .hestado:empty{display:none}
+  .etq.canal-whatsapp{background:#dff3e6;color:#14532d} .etq.directo{background:#e2f0ff;color:#174f98} .m .autor .etq{font-weight:600;margin-right:4px} .hestado{font-size:12px;color:var(--tenue)} .hestado:empty{display:none}
   .mudanza{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:8;background:#7a4b00;color:#fff;padding:10px 40px 10px 16px;border-radius:12px;font-size:13.5px;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .mudanza a{color:#ffe7b3;font-weight:650} .mudanza button{position:absolute;right:8px;top:6px;border:0;background:none;color:#fff;font-size:18px;cursor:pointer}
   @media (max-width:760px){
@@ -681,10 +681,10 @@
   // 22-dic-2026 (Manuel: «ver la conversación completa sin ir a Amplemarket»): el hilo de LinkedIn o correo se lee en vivo al
   // abrir el chat (webhook gr-portal-hilo, pide la clave del portal, sin créditos). También trae los hilos recientes con
   // respuesta que no entraron a gr-li-lista: se suman a la persona si ya está en la lista o salen como conversación aparte.
-  var recientes = [], recientesTs = 0;
-  function postHilo(cuerpo, espera){
+  var recientes = [], directos = [], recientesTs = 0;
+  function postHilo(cuerpo, espera, ruta){
     var ctl = new AbortController(), t = setTimeout(function(){ ctl.abort(); }, espera);
-    return fetch(BASE + 'gr-portal-hilo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ k: K }, cuerpo)), signal: ctl.signal })
+    return fetch(BASE + (ruta || 'gr-portal-hilo'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ k: K }, cuerpo)), signal: ctl.signal })
       .then(function(r){ return r.json(); }).finally(function(){ clearTimeout(t); });
   }
   // Citas reales (22-dic-2026, Manuel: «solo las conversaciones que ya tienen cita agendada real en los diferentes calendarios»).
@@ -731,6 +731,15 @@
   function cargarRecientes(){
     if (!K || Date.now() - recientesTs < 300000) return Promise.resolve();
     recientesTs = Date.now();
+    // 28-dic (Manuel): los correos directos ya contestados también suben en la lista. Va aparte: si falla, lo demás se ve igual.
+    postHilo({ accion: 'recientes' }, 90000, 'gr-portal-correo-directo').then(function(j){
+      if (!j || !j.ok) return;
+      directos = (j.hilos || []).map(function(h){
+        var q = h.personas.filter(function(y){ return otros.some(function(x){ return x.canal === 'correo' && x.filas.some(function(f){ return f.contacto_id === y.contacto || (y.correo && llaveCo(f.correo_prospecto) === llaveCo(y.correo)); }); }); })[0] || h.personas[0];
+        return Object.assign({}, h, { directo: true, nombre: q.nombre, correo: q.correo, contactos: [q.contacto], secuencia: '', etiqueta: '' });
+      });
+      sumarRecientes(); try { if (datos) pintarLista(); } catch (e) { console.warn('pintarLista', e); }
+    }).catch(function(){});
     return postHilo({ accion: 'recientes' }, 60000).then(function(j){
       if (!j || !j.ok) { recientesTs = 0; return; }
       recientes = j.hilos || []; sumarRecientes();
@@ -741,19 +750,20 @@
     otros = otros.filter(function(x){ return !x.fuera; });
     var conocidos = {};
     otros.forEach(function(x){ x.hilosExtra = []; x.act = 0; x.filas.forEach(function(f){ if (f.thread_id) conocidos[x.canal + f.thread_id] = x; }); });
-    recientes.forEach(function(h){
+    recientes.concat(directos).forEach(function(h){
       var ya = conocidos[h.canal + h.thread_id];
       if (ya) { ya.act = Math.max(ya.act || 0, segs(h.fecha)); return; }
       var pre = h.canal === 'correo' ? 'co:' : 'li:', x = null;
       (h.contactos || []).forEach(function(c){ x = x || otros.find(function(y){ return y.id === pre + c; }); });
+      if (!x && h.directo && llaveCo(h.correo)) x = otros.filter(function(y){ return y.canal === h.canal && y.filas.some(function(f){ return llaveCo(f.correo_prospecto) === llaveCo(h.correo); }); })[0];
       if (x) { x.hilosExtra.push(h.thread_id); x.act = Math.max(x.act || 0, segs(h.fecha)); conocidos[h.canal + h.thread_id] = x; return; }
       x = deHilo(h); otros.push(x); conocidos[h.canal + h.thread_id] = x;
     });
   }
   // Un hilo de Amplemarket que no está en gr-li-lista, con la misma forma que las demás conversaciones.
   function deHilo(h){
-    var f = { evento_id: '', canal: h.canal, thread_id: h.thread_id, contacto_id: (h.contactos || [])[0] || '', prospecto: h.nombre, dueno: h.dueno, secuencia: h.secuencia, contesto: h.texto, recibido_ts: h.fecha, estado: 'fuera', etiqueta: h.etiqueta };
-    return { id: (h.canal === 'correo' ? 'co:' : 'li:') + 'h' + h.thread_id, canal: h.canal, filas: [f], ult: f, ts: segs(h.fecha), act: segs(h.fecha), fuera: true, pendiente: false, hilosExtra: [], nombre: h.nombre || 'Sin nombre', empresa: '', puesto: '', dueno: h.dueno || '' };
+    var f = { evento_id: '', canal: h.canal, thread_id: h.thread_id, contacto_id: (h.contactos || [])[0] || '', prospecto: h.nombre, dueno: h.dueno, secuencia: h.secuencia, contesto: h.texto, recibido_ts: h.fecha, estado: 'fuera', etiqueta: h.etiqueta, correo_prospecto: h.correo || '' };
+    return { id: (h.canal === 'correo' ? 'co:' : 'li:') + 'h' + h.thread_id, canal: h.canal, filas: [f], ult: f, ts: segs(h.fecha), act: segs(h.fecha), fuera: true, directo: !!h.directo, pendiente: false, hilosExtra: [], nombre: h.nombre || 'Sin nombre', empresa: '', puesto: '', dueno: h.dueno || '' };
   }
   // 20-dic-2026: la señal solo se muestra si es de DUO. Hasta hoy el proceso tomaba un pedazo del nombre de una secuencia con guion («+5,000 - 10,001 2.0») como señal; las respuestas guardadas antes del arreglo así no la muestran.
   function senalValida(f){ var s = String((f && f.senal) || '').trim(), sec = String((f && f.secuencia) || ''), cab = sec.split(/\s[–-]\s/)[0] || ''; if (!s) return ''; if (/^(Interactuó|Publicó|Cambió de trabajo|Está contratando|Lo ascendieron)/.test(s)) return s; return (/,/.test(cab) && !/_/.test(cab)) ? s : ''; }
@@ -805,7 +815,7 @@
     xs = xs.slice().sort(function(a, b){ return (a.fuera ? 1 : 0) - (b.fuera ? 1 : 0) || b.ts - a.ts; });
     var filas = [], extra = [];
     xs.forEach(function(x){ filas = filas.concat(x.filas); extra = extra.concat(x.hilosExtra || []); });
-    return Object.assign({}, xs[0], { filas: filas, hilosExtra: extra, pendiente: xs.some(function(x){ return x.pendiente; }), ts: Math.max.apply(null, xs.map(function(x){ return x.ts; })), act: Math.max.apply(null, xs.map(function(x){ return x.act || 0; })) });
+    return Object.assign({}, xs[0], { directo: xs.every(function(x){ return x.directo; }), filas: filas, hilosExtra: extra, pendiente: xs.some(function(x){ return x.pendiente; }), ts: Math.max.apply(null, xs.map(function(x){ return x.ts; })), act: Math.max.apply(null, xs.map(function(x){ return x.act || 0; })) });
   }
   // Último mensaje que sí llegó en esa red, de la persona o nuestro. Los fallidos, las notas y lo que está en cola no cuentan.
   function ultimoContacto(q, p){
@@ -850,12 +860,13 @@
     if (k === 'senal') {
       if (o && (o.tipo_senal === 'open3' || o.senal === 'Open+3')) return 'open3';
       v = (o && o.como_llego) || (x && (LLEGO_CATEGORIA[x.ult.categoria] || x.ult.etiqueta)) || '';
-      return (o && (o.tipo_senal === 'reply' || o.senal === 'Reply')) || x ? (v || '_otra') : 'sin';
+      return (o && (o.tipo_senal === 'reply' || o.senal === 'Reply')) || (x && !x.directo) ? (v || '_otra') : 'sin';
     }
     // El catálogo dice a qué origen de conversación corresponde cada camino de la oportunidad (origenes[].origenConversacion).
     if (k === 'origen') {
       if (o) { v = (CAT.origenes || []).filter(function(y){ return y.id === o.camino; })[0]; return (v && v.origenConversacion) || 'otra'; }
       if (ls[0].c) return (ls[0].c.origen || '').indexOf('anuncio') === 0 ? 'anuncio' : 'directo';
+      if (ls[0].x.directo) return 'directo';
       return DUO_SEC.test(String(ls[0].x.ult.secuencia || '')) ? 'duo' : 'secuencia';
     }
     if (k === 'firma') { if (o && o.remitente) return o.remitente; return x ? remitenteDe(x.dueno) : 'sin'; }
@@ -885,7 +896,7 @@
     if (!p.h) p.h = { pedido: false, buscando: false, fallo: false, red: {}, copia: {}, extras: [] };
     p.ids.forEach(function(id){ hilosDe[id] = p.h; }); return p.h;
   }
-  function redDe(h, canal){ return h.red[canal] || (h.red[canal] = { ids: {}, ms: [], vistos: {}, pend: 0, fallo: false }); }
+  function redDe(h, canal){ return h.red[canal] || (h.red[canal] = { ids: {}, ms: [], am: [], vistos: {}, pend: 0, fallo: false }); }
   function idsHilo(x){
     return x.filas.slice().sort(function(a, b){ return String(b.recibido_ts || '').localeCompare(String(a.recibido_ts || '')); }).map(function(r){ return String(r.thread_id || ''); }).concat(x.hilosExtra || [])
       .filter(function(t, i, l){ return t && l.indexOf(t) === i; }).slice(0, 10);
@@ -897,10 +908,46 @@
       red.pend++;
       postHilo({ accion: 'hilo', canal: canal, thread_ids: tanda }, 45000).then(function(j){
         if (!j || !j.ok || !j.completo) red.fallo = true;
-        ((j && j.mensajes) || []).forEach(function(m){ var k = m.fecha + (m.cliente ? 'c' : 'e') + huellaMsj(m.texto); if (!red.vistos[k]) { red.vistos[k] = 1; red.ms.push(m); } });
-        red.ms.sort(function(a, b){ return segs(a.fecha) - segs(b.fecha); });
+        ((j && j.mensajes) || []).forEach(function(m){ var k = m.fecha + (m.cliente ? 'c' : 'e') + huellaMsj(m.texto); if (!red.vistos[k] && !esReaccion(m)) { red.vistos[k] = 1; red.am.push(m); } });
+        unirGmail(h, canal);
       }).catch(function(){ red.fallo = true; }).then(function(){ red.pend--; hiloCambio(h); });
     })(faltan.slice(i, i + 5));
+  }
+  // Correos directos (28-dic-2026, Manuel): lo que se escribe desde Gmail sin pasar por Amplemarket. Se leen los Gmail de Mike,
+  // Migue, Daniel, Martha y Fer solo por el correo de la persona abierta, una vez y hasta ↻ Actualizar. Sin IA ni créditos.
+  function esReaccion(m){ return /^[\s\S]{0,120}reacted to your message:?\s*$/.test(String(m.texto || '').trim()); }
+  function mismoMsj(a, b){
+    if (!a.cliente !== !b.cliente) return false;
+    var s = Math.abs(segs(a.fecha) - segs(b.fecha)), x = huellaMsj(a.texto), y = huellaMsj(b.texto);
+    return s <= 90 || (s <= 1800 && x.length > 9 && y.length > 9 && (x.indexOf(y) === 0 || y.indexOf(x) === 0));
+  }
+  function unirGmail(h, canal){
+    var red = redDe(h, canal), libres = red.am.slice();
+    red.ms = red.am.concat(canal !== 'correo' ? [] : (h.gm || []).filter(function(g){
+      // Cada mensaje de Amplemarket cubre uno solo de Gmail: dos correos seguidos no se tapan entre sí.
+      var i = libres.findIndex(function(m){ return mismoMsj(g, m); }); if (i < 0) return true; libres.splice(i, 1); return false;
+    })).sort(function(a, b){ return segs(a.fecha) - segs(b.fecha); });
+  }
+  function traerGmail(p, h, d){
+    if (h.gmPedido || !d.correos.length) return;
+    h.gmPedido = true; h.gmBusca = true; h.gmFallo = '';
+    postHilo({ accion: 'persona', correos: d.correos, contactos: d.contactos }, 90000, 'gr-portal-correo-directo').then(function(j){
+      if (!j || !j.ok) { h.gmFallo = 'los Gmail del equipo'; return; }
+      if (!j.completo) h.gmFallo = 'el Gmail de ' + lista(j.fallas || []);
+      h.gmMas = !!j.mas; h.gmCorreo = d.correos[0]; h.gmNombre = d.nombre;
+      h.gm = (j.mensajes || []).filter(function(m){ return !esReaccion(m); }).map(function(m){
+        var adj = (m.adjuntos || []).length ? 'Adjunto: ' + m.adjuntos.join(', ') : '';
+        return Object.assign({}, m, { directo: !m.ample, campana: !!m.ample, texto: [m.texto, adj].filter(Boolean).join('\n\n') || '(Sin texto)' });
+      });
+      if (h.gm.length) unirGmail(h, 'correo');
+    }).catch(function(){ h.gmFallo = 'los Gmail del equipo'; }).then(function(){ h.gmBusca = false; parteGmail(p, h); hiloCambio(h); });
+  }
+  // Si la persona solo tenía WhatsApp o LinkedIn, sus correos directos abren la red Correo. Espera a Amplemarket: su hilo permite contestar.
+  function parteGmail(p, h){
+    if (h.buscando || h.gmBusca || !(h.gm || []).some(function(m){ return m.directo; }) || h.extras.concat((personaDe(p.id) || p).partes.map(function(q){ return q.x || q; })).some(function(x){ return x.canal === 'correo'; })) return;
+    var u = h.gm[h.gm.length - 1], e = h.gm.filter(function(m){ return !m.cliente; }).pop();
+    h.extras.push(deHilo({ canal: 'correo', thread_id: '', nombre: h.gmNombre, correo: h.gmCorreo, dueno: e ? e.de : u.buzon, texto: u.texto, fecha: u.fecha, directo: true, contactos: [] }));
+    h.extras[h.extras.length - 1].id = 'co:g' + h.gmCorreo;
   }
   function datosPersona(p){
     var li = '', ks = [], nombre = '';
@@ -917,7 +964,8 @@
     if (!K || !p) return;
     var h = hiloP(p);
     p.partes.forEach(function(q){ if (q.x) { pedirRed(h, q.canal, idsHilo(q.x)); pedirCopia(h, q.x); } });
-    var d = !h.pedido && datosPersona(p); if (!d) return;
+    var d = (!h.pedido || !h.gmPedido) && datosPersona(p); if (!d) return;
+    traerGmail(p, h, d); if (h.pedido) return;
     h.pedido = true; h.buscando = true; h.fallo = false;
     postHilo(d, 45000).then(function(j){
       if (!j || !j.ok) { h.fallo = true; return; }
@@ -929,20 +977,20 @@
         if (!p.partes.some(function(q){ return q.canal === canal; })) h.extras.push(Object.assign(deHilo(hs[0]), { hilosExtra: hs.slice(1).map(function(x){ return x.thread_id; }) }));
         pedirRed(h, canal, hs.map(function(x){ return x.thread_id; }));
       });
-    }).catch(function(){ h.fallo = true; }).then(function(){ h.buscando = false; hiloCambio(h); });
+    }).catch(function(){ h.fallo = true; }).then(function(){ h.buscando = false; parteGmail(p, h); hiloCambio(h); });
   }
   // Llegó algo de la persona abierta. Si el último contacto real fue en otra red y nadie ha tocado el chat, se cambia a esa.
   function hiloCambio(h){
     pintarLista();
     var p = sel && personaDe(sel); if (!p || p.h !== h) return;
-    var quieto = !h.buscando && !Object.keys(h.red).some(function(c){ return h.red[c].pend; }), m = principal(p);
+    var quieto = !h.buscando && !h.gmBusca && !Object.keys(h.red).some(function(c){ return h.red[c].pend; }), m = principal(p);
     if (quieto && !tocado && vista === 'red' && m.id !== sel && !otroIgual(m.id) && !escrito()) return irA(m.id, 'red');
     refrescarChat();
   }
   function otroIgual(id){ return !!otro(sel) && otro(sel) === otro(id); }
   function reintentarHilos(){
     var p = personaDe(sel); if (!p) return; var h = hiloP(p);
-    h.pedido = false; h.fallo = false; Object.keys(h.red).forEach(function(c){ h.red[c].ids = {}; h.red[c].fallo = false; });
+    h.pedido = false; h.fallo = false; if (!h.gmBusca) h.gmPedido = false; Object.keys(h.red).forEach(function(c){ h.red[c].ids = {}; h.red[c].fallo = false; });
     traerHilos(p); refrescarChat();
   }
   function renovarHilos(){ var p = sel && personaDe(sel), h = p && p.h; hilosDe = {}; if (h) { hiloP(p); h.copia = {}; h.copiados = {}; reintentarHilos(); } }
@@ -986,12 +1034,14 @@
     var trae = redes.filter(function(c){ return h.red[c].pend; }), mal = redes.filter(function(c){ return h.red[c].fallo; });
     if (trae.length) return 'Trayendo los mensajes de ' + lista(trae.map(function(c){ return NOMBRE_CANAL[c]; })) + '…';
     if (h.buscando) return 'Buscando hilos anteriores en LinkedIn y correo…';
+    if (h.gmBusca) return 'Buscando correos directos en los Gmail del equipo…';
     if (mal.length || h.fallo) return '<b>' + (mal.length ? 'No se pudieron traer todos los mensajes de ' + lista(mal.map(function(c){ return NOMBRE_CANAL[c]; })) : 'No se pudieron buscar todos los hilos anteriores') + '.</b> Puede faltar parte de la conversación. <button class="btn sec" id="hiloOtra" type="button">Reintentar</button>';
+    if (h.gmFallo && (vista === 'crono' || ab.canal === 'correo')) return '<b>No se pudo leer ' + esc(h.gmFallo) + '.</b> Pueden faltar correos directos. <button class="btn sec" id="hiloOtra" type="button">Reintentar</button>';
     redes.forEach(function(c){ n += h.red[c].ms.length; });
     if (vista === 'crono') p.partes.forEach(function(q){ if (q.c) n += q.c.msgs.length; });
     else if (ab.c) return '';
     if (!n) return ab.x && !idsHilo(ab.x).length ? 'Esta respuesta no quedó ligada a su hilo de Amplemarket: ves la última copia guardada.' : '';
-    return (h.mas ? 'Se muestran los 10 hilos más recientes de cada red · ' : 'Conversación completa · ') + n + (n === 1 ? ' mensaje' : ' mensajes');
+    return (h.mas ? 'Se muestran los 10 hilos más recientes de cada red · ' : 'Conversación completa · ') + n + (n === 1 ? ' mensaje' : ' mensajes') + (h.gmMas && redes.indexOf('correo') >= 0 ? ' · de Gmail, los 25 correos más recientes de cada buzón' : '');
   }
   function burbujaWa(m, red){
     var cls = m.dir === 'nota' ? 'nota' : (m.dir === 'entrante' ? 'cliente' : (m.autor === 'bot' ? 'bot' : 'persona'));
@@ -1107,7 +1157,7 @@
     var origen = [f.secuencia ? 'Campaña: ' + f.secuencia : '', senalValida(f) ? 'Señal: ' + senalValida(f) : ''].filter(Boolean).join(' · ');
     var html = '<div class="chatcab"><div class="quien"><span class="n"><button class="btn sec volver" id="volver" aria-label="Volver a la lista">←</button>' + esc(x.nombre) + '</span>' +
       '<span class="m">' + esc([x.puesto, x.empresa, f.pais].filter(Boolean).join(' · ')) + '</span>' +
-      '<span class="m">Canal de origen: <b>' + (x.canal === 'correo' ? 'Correo (secuencia o señal de DUO)' : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +
+      '<span class="m">Canal de origen: <b>' + (x.canal === 'correo' ? (x.directo ? 'Correo directo (Gmail)' : 'Correo (secuencia o señal de DUO)') : 'LinkedIn (secuencia)') + '</b>' + (x.canal === 'correo' && f.correo_prospecto ? ' · ' + esc(f.correo_prospecto) : '') + '</span>' +
       (origen ? '<span class="m">' + esc(origen) + '</span>' : '') + '</div><div class="acciones">' +
       (x.pendiente ? '<button class="btn tomar" id="irAprobar" data-tip="Abre la pestaña ' + op + ', donde también se cambia la categoría o se marca No contestar">Ver en su pestaña</button>' : '') + '</div></div>' + marcoRedes(sel);
     html += '<div id="porqueOtro" style="flex:0 0 auto"></div><div class="msgs" id="msgs">' + cuerpoChat() + '</div><div class="caja" id="cajaOtro"></div>';
@@ -1121,7 +1171,7 @@
   }
   function huellaMsj(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 40); }
   function burbujaHilo(m, autor, red){
-    return '<div class="m ' + (m.cliente ? 'cliente' : 'persona') + '">' + (autor || red ? '<div class="autor">' + red + esc(autor) + '</div>' : '') + '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + enlazar(m.texto) + '</div><div class="pie"><span>' + hora(segs(m.fecha)) + '</span></div></div>';
+    return '<div class="m ' + (m.cliente ? 'cliente' : 'persona') + '">' + (autor || red || m.directo || m.campana ? '<div class="autor">' + red + (m.directo && !redDe(personaDe(sel).h, 'correo').fallo ? '<span class="etq directo" data-tip="Está en Gmail y no pasó por Amplemarket">Correo directo</span>' : '') + (m.campana ? '<span class="etq" data-tip="Salió de Amplemarket; se leyó desde el Gmail de quien lo envió">Correo de campaña</span>' : '') + esc(autor) + '</div>' : '') + '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + enlazar(m.texto) + '</div><div class="pie"><span>' + hora(segs(m.fecha)) + '</span></div></div>';
   }
   function burbujasHilo(x, ms){
     var out = '', ultimoDia = '', deQuien = {};
