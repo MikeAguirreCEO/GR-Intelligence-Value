@@ -540,7 +540,7 @@
       modal('<h3>Preparando la versión nueva</h3><p class="nota" id="kbMsg">Claude está integrando lo aprobado y las decisiones en ' + esc(l.kb.nombre) + '. Tarda de 2 a 5 minutos. Puedes cerrar esta ventana: cuando esté lista, el botón de la tabla cambia a «Revisar y confirmar».</p><div class="acc"><button class="btn sec" id="cerrar">Cerrar</button></div>');
       $('cerrar').onclick = cerrar; clearInterval(espera); var n = 0; borr[c] = { estado: 'preparando', ts: Date.now() / 1000 }; if (vista === 'resumen') pintar();
       espera = setInterval(function(){
-        if (++n > 50) { clearInterval(espera); return; }
+        if (++n > 16) { clearInterval(espera); if ($('kbMsg')) $('kbMsg').textContent = 'Está tardando más de lo normal. Cierra esta ventana y vuelve a abrir la página en unos minutos para ver si ya está lista.'; return; } // 8 minutos: tarda de 2 a 5
         post('gr-portal-kb-borrador', { linea: c }).then(function(j){
           var x = j.borrador || {};
           if (x.estado === 'listo' || x.estado === 'error') { clearInterval(espera); borr[c] = x; if (vista === 'resumen' && !$('kbMsg')) pintar(); }

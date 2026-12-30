@@ -2128,19 +2128,21 @@
     // El borrador sirve solo si se armo con exactamente lo que hoy esta aprobado; si cambio algo, se prepara de nuevo.
     var hoy = ((apr[l] || {}).insumos || []).filter(function(x){ return x.estado === 'aprobado' && !x.aplicado && x.clase && x.clase !== 'fuera' && x.clase !== 'refuerza'; }).map(function(x){ return x.id; }).sort().join(',');
     if (b && b.estado === 'listo' && (b.ids || []).slice().sort().join(',') === hoy) return modalBorrador(b);
-    postJson('gr-portal-kb-preparar', { linea: l }).then(function(){
-      kbBorr[l] = { estado: 'preparando' }; pintarConf();
+    // 29-dic-2026: cada corrida cuesta dinero; mientras una se prepara, otro clic no lanza otra.
+    if (b && b.estado === 'preparando' && Date.now() / 1000 - (b.ts || 0) < 300) return toast('Ya se está preparando. Tarda de 1 a 3 minutos.');
+    kbBorr[l] = { estado: 'preparando', ts: Date.now() / 1000 };
+    postJson('gr-portal-kb-preparar', { linea: l }).then(function(){ pintarConf();
       modal('<h2>Preparando la versión nueva</h2><p class="tenue" id="kbMsg">Claude está integrando lo aprobado en la base. Tarda de 1 a 3 minutos; puedes cerrar esta ventana y volver.</p><div class="pieModal"><button class="btn sec" id="cancelar">Cerrar</button></div>');
       $('cancelar').onclick = cerrar;
       clearInterval(kbEspera); var vueltas = 0;
       kbEspera = setInterval(function(){
-        if (++vueltas > 20) { clearInterval(kbEspera); return; }
+        if (++vueltas > 10) { clearInterval(kbEspera); if ($('kbMsg')) $('kbMsg').textContent = 'Está tardando más de lo normal. Cierra esta ventana y recarga la página en unos minutos para ver si ya está listo.'; return; } // 5 minutos: tarda de 1 a 3
         leerBorrador(l).then(function(x){
           if (x.estado === 'listo') { clearInterval(kbEspera); pintarConf(); if ($('kbMsg')) modalBorrador(x); }
           if (x.estado === 'error') { clearInterval(kbEspera); pintarConf(); if ($('kbMsg')) $('kbMsg').textContent = 'No se pudo preparar: ' + x.error; }
         }).catch(function(){});
       }, 30000);
-    }).catch(function(e){ toast(e.message); });
+    }).catch(function(e){ kbBorr[l] = {}; pintarConf(); toast(e.message); });
   }
   function modalBorrador(b){
     modal('<h2>Así quedaría ' + esc(b.siguiente) + '</h2><p class="tenue" style="margin:0">Se crea un documento nuevo junto a ' + esc(b.kb_nombre) + ' (que se conserva) y la ficha del portal apunta a él. De ahí salen el bot, el motor y las campañas.</p>' +

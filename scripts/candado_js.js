@@ -39,4 +39,21 @@ for (const f of PORTAL) fs.readFileSync(path.join(raiz, f), 'utf8').split('\n').
   if (RELOJ.some(r => r.test(l))) relojes.push(f + ':' + (i + 1) + ': ' + l.trim().slice(0, 120));
 });
 if (relojes.length) { console.log('Candado de relojes: el portal solo se actualiza con el boton Actualizar. Quita esto:\n' + relojes.join('\n')); process.exit(1); }
-console.log('Candado de relojes: el portal y el tablero no se actualizan solos.');
+// 29-dic-2026 (Manuel): ninguna pagina del sitio se actualiza sola. Fuera del portal se revisan los relojes que se repiten y las recargas;
+// la lectura unica despues de guardar algo si se permite. Permitidos: la espera de «Preparar» en Conocimiento y el cronometro de Scania (no lee datos).
+const PERMITIDO = [/espera = setInterval\(/, /E\.reloj=setInterval\(pintarCronometro/];
+const SOLOS = RELOJ.slice(0, -1), otros = [];
+(function buscarOtros(dir) {
+  for (const n of fs.readdirSync(dir)) {
+    if (n.startsWith('.') || n === 'node_modules' || n === 'scripts' || n === 'docs') continue;
+    const p = path.join(dir, n), rel = path.relative(raiz, p);
+    if (fs.statSync(p).isDirectory()) { buscarOtros(p); continue; }
+    if (!/\.(html|js)$/.test(n) || PORTAL.includes(rel)) continue;
+    fs.readFileSync(p, 'utf8').split('\n').forEach((l, i) => {
+      if (/^\s*(\/\/|\*)/.test(l) || PERMITIDO.some(r => r.test(l))) return;
+      if (SOLOS.some(r => r.test(l))) otros.push(rel + ':' + (i + 1) + ': ' + l.trim().slice(0, 120));
+    });
+  }
+})(raiz);
+if (otros.length) { console.log('Candado de relojes: ninguna pagina se actualiza sola. Quita esto:\n' + otros.join('\n')); process.exit(1); }
+console.log('Candado de relojes: ninguna pagina del sitio se actualiza sola.');
